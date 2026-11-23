@@ -1,20 +1,138 @@
 import { localizedCareerFilters } from './career-localization';
 import {
   ConflictException,
+  BadRequestException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../core/database/prisma.service';
 import { recordAdminAudit } from '../audit';
-import { CareerProfileInput } from './career.dto';
+import {
+  CareerProfileInput,
+  CreateCareerInput,
+  PatchCareerInput,
+} from './career.dto';
+import { randomUUID } from 'node:crypto';
+import { shapeSimilarity, vector } from './domain/scoring';
 
 export const careerInclude = {
   skills: { include: { skill: true }, orderBy: { skillId: 'asc' as const } },
 };
+
+export function validateCareerSource(
+  kind: string,
+  url: string | null | undefined,
+  version: string,
+) {
+  if (kind === 'external' && !url)
+    throw new BadRequestException(
+      'Nghề tham khảo cần có đường dẫn nguồn HTTPS.',
+    );
+  if (
+    kind === 'external' &&
+    version.startsWith('O*NET') &&
+    !url?.startsWith('https://www.onetonline.org/link/summary/')
+  )
+    throw new BadRequestException(
+      'Nghề O*NET cần đường dẫn hồ sơ nghề trên O*NET.',
+    );
+}
+
+export function validateCareerVector(value: unknown) {
+  const riasec = vector(value, 7);
+  if (!riasec || shapeSimilarity(riasec, riasec) === null)
+    throw new BadRequestException(
+      'Điểm RIASEC phải phân biệt được các nhóm sở thích.',
+    );
+}
 @Injectable()
 export class CareerRepository {
   constructor(private readonly db: PrismaService) {}
+  private async checkSkills(
+    tx: Prisma.TransactionClient,
+    skills: CreateCareerInput['skills'],
+  ) {
+    const ids = skills.map(({ skillId }) => skillId);
+    const count = await tx.skill.count({ where: { id: { in: ids } } });
+    if (count !== ids.length)
+      throw new BadRequestException('Kỹ năng không tồn tại hoặc bị trùng.');
+  }
+  createCareer(input: CreateCareerInput, actor: number) {
+    return this.db.$transaction(async (tx) => {
+      const { skills, ...content } = input;
+      await this.checkSkills(tx, skills);
+      const after = await tx.career.create({
+        data: {
+          ...content,
+          id: randomUUID(),
+          active: false,
+          riasec: { ...content.riasec },
+          skills: { create: skills },
+        },
+        include: careerInclude,
+      });
+      await recordAdminAudit(
+        tx,
+        actor,
+        'Career',
+        'created',
+        after.id,
+        null,
+        after,
+      );
+      return after;
+    });
+  }
+  updateCareer(id: string, input: PatchCareerInput, actor: number) {
+    return this.db.$transaction(async (tx) => {
+      const before = await tx.career.findUnique({
+        where: { id },
+        include: careerInclude,
+      });
+      if (!before) throw new NotFoundException('Career not found');
+      const { skills, revision, active, ...content } = input;
+      const conflict = 'Career changed; reload before saving';
+      if (before.revision !== revision) throw new ConflictException(conflict);
+      validateCareerSource(
+        content.sourceKind ?? before.sourceKind,
+        content.sourceUrl === undefined ? before.sourceUrl : content.sourceUrl,
+        content.sourceVersion ?? before.sourceVersion,
+      );
+      if (active ?? before.active)
+        validateCareerVector(content.riasec ?? before.riasec);
+      if (skills) await this.checkSkills(tx, skills);
+      const editing =
+        skills !== undefined ||
+        Object.values(content).some((value) => value !== undefined);
+      if (!editing && active === undefined)
+        throw new BadRequestException('Chưa có nội dung thay đổi.');
+      const changed = await tx.career.updateMany({
+        where: { id, revision },
+        data: {
+          ...content,
+          active,
+          riasec: content.riasec ? { ...content.riasec } : undefined,
+          revision: { increment: 1 },
+        },
+      });
+      if (changed.count !== 1) throw new ConflictException(conflict);
+      if (skills) {
+        await tx.careerSkill.deleteMany({ where: { careerId: id } });
+        if (skills.length)
+          await tx.careerSkill.createMany({
+            data: skills.map((skill) => ({ ...skill, careerId: id })),
+          });
+      }
+      const after = await tx.career.findUniqueOrThrow({
+        where: { id },
+        include: careerInclude,
+      });
+      const action = editing ? 'updated' : active ? 'published' : 'archived';
+      await recordAdminAudit(tx, actor, 'Career', action, id, before, after);
+      return after;
+    });
+  }
   async list(q: string, page: number, limit: number, all = false) {
     const where: Prisma.CareerWhereInput = {
       ...(!all ? { active: true } : {}),
@@ -117,10 +235,10 @@ export class CareerRepository {
   run(userId: number, id: string) {
     return this.db.recommendationRun.findFirst({ where: { id, userId } });
   }
-  async publish(
+  async updateImage(
     id: string,
     revision: number,
-    active: boolean,
+    image: { imageKey: string | null; imageAlt: string | null },
     actorId: number,
   ) {
     return this.db.$transaction(async (tx) => {
@@ -128,7 +246,7 @@ export class CareerRepository {
       if (!before) throw new NotFoundException('Career not found');
       const changed = await tx.career.updateMany({
         where: { id, revision },
-        data: { active, revision: { increment: 1 } },
+        data: { ...image, revision: { increment: 1 } },
       });
       if (changed.count !== 1)
         throw new ConflictException('Career changed; reload before saving');
@@ -140,12 +258,12 @@ export class CareerRepository {
         tx,
         actorId,
         'Career',
-        active ? 'published' : 'archived',
+        image.imageKey ? 'image_saved' : 'image_removed',
         id,
         before,
         after,
       );
-      return after;
+      return { before, after };
     });
   }
 }

@@ -80,8 +80,8 @@ Rerunning does not duplicate questions, accounts, attempts, recommendations,
 goals or sample chats. Reference rows are inserted when missing; existing Holland
 content/priorities and demo profile/task edits are preserved. Questions are matched
 by content, RIASEC type and dimension: missing canonical questions are appended,
-while custom questions are retained. The career importer refreshes versioned
-source fields while preserving publication state. No database reset is used.
+while custom questions are retained. The career importer inserts missing
+occupations and preserves edits to existing career records. No database reset is used.
 
 Prisma's integrated seed command uses the compiled entrypoint in this repository:
 
@@ -296,6 +296,11 @@ xoay theo hướng ảnh rồi căn giữa 512×512, xuất WebP đã bỏ metad
 để giữ ảnh cũ nếu ghi thất bại. Không cần migration DB. Ảnh upload được ignore khỏi
 Git và Docker build context; khi chạy container cần mount volume bền vững tại
 `/app/storage` với quyền ghi cho UID1001 để giữ ảnh qua lần tạo lại container.
+
+Ảnh nghề được lưu dưới `storage/career-images` hoặc thư mục cấu hình bằng
+`CAREER_IMAGE_DIRECTORY`. Sao lưu và khôi phục thư mục ảnh cùng bản sao PostgreSQL,
+vì bảng `Career` giữ khóa của ảnh. Với Docker Compose, thư mục mặc định nằm trên
+volume `/app/storage` hiện có.
 
 Ảnh mới chỉ được lưu khi bấm **Lưu ảnh đại diện**, độc lập với **Lưu cập nhật** của
 các trường hồ sơ. Khi timeout/kết quả chưa rõ, kiểm tra ảnh đã lưu trước khi thử lại.

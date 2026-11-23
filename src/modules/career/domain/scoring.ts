@@ -1,7 +1,7 @@
 export const codes = ['R', 'I', 'A', 'S', 'E', 'C'] as const;
 export type Code = (typeof codes)[number];
 export type Vector = Record<Code, number>;
-export const algorithmVersion = 'aihn-hybrid-1.0.0';
+export const algorithmVersion = 'aihn-riasec-2.0.0';
 export const defaultWeights = { riasec: 0.65, skills: 0.25, interests: 0.1 };
 export interface Requirement {
   skillId: string;
@@ -14,7 +14,8 @@ export interface ScoringCareer {
   description: string;
   riasec: Vector;
   sourceVersion: string;
-  sourceUrl: string;
+  sourceUrl: string | null;
+  sourceKind?: 'internal' | 'external';
   skills: Requirement[];
 }
 export interface ScoringProfile {
@@ -128,6 +129,8 @@ export function scoreCareer(
     title: career.title,
     sourceVersion: career.sourceVersion,
     sourceUrl: career.sourceUrl,
+    sourceKind: career.sourceKind ?? 'external',
+    careerRiasec: career.riasec,
     components,
     contributions,
     score: sum
@@ -159,6 +162,24 @@ export function rankCareers(
         (b.score ?? -1) - (a.score ?? -1) ||
         a.careerId.localeCompare(b.careerId),
     );
+}
+
+export function rankHollandCareers(
+  riasec: Vector,
+  profile: ScoringProfile,
+  careers: ScoringCareer[],
+) {
+  return rankCareers(riasec, { ...profile, interests: null }, careers, {
+    riasec: 1,
+    skills: 0,
+    interests: 0,
+  })
+    .filter((item) => item.score !== null)
+    .slice(0, 10)
+    .map((item) => ({
+      ...item,
+      missing: item.missing.filter((key) => key !== 'interests'),
+    }));
 }
 
 /** Never normalize historical scores using today's question bank. */

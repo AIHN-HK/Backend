@@ -245,7 +245,12 @@ model Career {
   description String
   riasec Json
   sourceVersion String
-  sourceUrl String
+  sourceUrl String?
+  sourceKind String @default("external")
+  tasks String[] @default([])
+  education String?
+  imageKey String?
+  imageAlt String?
   active Boolean @default(true)
   revision Int @default(1)
   skills CareerSkill[]

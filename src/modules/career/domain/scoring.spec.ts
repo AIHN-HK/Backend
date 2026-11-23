@@ -2,6 +2,7 @@ import {
   codes,
   normalizeSnapshot,
   rankCareers,
+  rankHollandCareers,
   scoreCareer,
   shapeSimilarity,
   skillGaps,
@@ -105,4 +106,33 @@ it('normalizes only verified historical binary snapshots', () => {
       scores,
     ),
   ).toBeNull();
+});
+
+it('ranks only informative Holland shapes and keeps skill readiness separate', () => {
+  const blank = { R: 0, I: 0, A: 0, S: 0, E: 0, C: 0 };
+  const candidates = [
+    { ...career, id: 'z' },
+    career,
+    { ...career, id: 'flat', riasec: blank },
+  ];
+  const profile = { skills: [], interests: null };
+  const initial = rankHollandCareers(riasec, profile, candidates);
+  const rated = rankHollandCareers(
+    riasec,
+    { skills: [{ skillId: 'code', level: 5 }], interests: riasec },
+    candidates,
+  );
+  expect(initial.map((item) => item.careerId)).toEqual(['a', 'z']);
+  expect(rated.map(({ careerId, score }) => ({ careerId, score }))).toEqual(
+    initial.map(({ careerId, score }) => ({ careerId, score })),
+  );
+  expect(initial[0].components.skills).toBeNull();
+  expect(rated[0].components.skills).toBe(100);
+  expect(
+    rankHollandCareers(
+      blank,
+      { skills: [{ skillId: 'code', level: 5 }], interests: riasec },
+      candidates,
+    ),
+  ).toEqual([]);
 });

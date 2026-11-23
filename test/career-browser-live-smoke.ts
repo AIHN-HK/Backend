@@ -21,13 +21,16 @@ async function freePort() {
 }
 let stage = 'startup';
 async function main() {
+  const webOnly = process.argv.includes('--web-only');
   const frontend = resolve('../Frontend');
   const frontendRequire = createRequire(join(frontend, 'package.json'));
   const { chromium, expect } = frontendRequire('@playwright/test');
-  const ai = new WebSocket.Server({ host: '127.0.0.1', port: 0 });
-  await new Promise<void>((r) => ai.once('listening', r));
+  const ai = webOnly
+    ? undefined
+    : new WebSocket.Server({ host: '127.0.0.1', port: 0 });
+  if (ai) await new Promise<void>((r) => ai.once('listening', r));
   const wire: any[] = [];
-  ai.on('connection', (c) =>
+  ai?.on('connection', (c) =>
     c.once('message', (raw) => {
       wire.push(JSON.parse(raw.toString()));
       c.send(JSON.stringify({ type: 'start' }));
@@ -44,7 +47,11 @@ async function main() {
     origin = `http://127.0.0.1:${port}`;
   const fixture = new LocalBackendFixture(undefined, {
     CORS_ORIGINS: origin,
-    AI_WS_URL: `ws://127.0.0.1:${(ai.address() as { port: number }).port}`,
+    ...(ai
+      ? {
+          AI_WS_URL: `ws://127.0.0.1:${(ai.address() as { port: number }).port}`,
+        }
+      : {}),
   });
   let preview: ChildProcess, browser: any;
   try {
@@ -56,6 +63,15 @@ async function main() {
         fullname: 'Integrated browser fixture',
         password: await bcrypt.hash('Fixture-password-123', 10),
         yob: new Date('2009-11-30'),
+      },
+    });
+    const adminAccount = await fixture.prisma.user.create({
+      data: {
+        email: 'browser-career-admin@example.test',
+        fullname: 'Career editor fixture',
+        role: 'ADMIN',
+        password: owner.password,
+        yob: new Date('2000-01-01'),
       },
     });
     await fixture.prisma.priority.createMany({
@@ -127,30 +143,116 @@ async function main() {
       await new Promise((r) => setTimeout(r, 100));
     }
     browser = await chromium.launch({ headless: true });
+    const login = async (client: any, email: string) => {
+      await client.goto(origin + '/login');
+      await client.getByLabel('Email', { exact: true }).fill(email);
+      await client
+        .getByLabel('Mật khẩu', { exact: true })
+        .fill('Fixture-password-123');
+      await client
+        .getByRole('button', { name: 'Đăng nhập', exact: true })
+        .click();
+      await expect(client).not.toHaveURL(/\/login(?:\?|$)/);
+    };
+    const admin = await browser.newPage({
+      viewport: { width: 1440, height: 900 },
+      reducedMotion: 'reduce',
+    });
+    stage = 'admin-career-editor';
+    await login(admin, adminAccount.email);
+    await admin.goto(origin + '/admin/careers');
+    await admin.getByRole('button', { name: 'Thêm nghề', exact: true }).click();
+    await expect(
+      admin.getByRole('heading', { name: 'Tạo nghề nháp' }),
+    ).toBeFocused();
+    await admin.keyboard.press('Tab');
+    await expect(admin.getByLabel('Tên nghề', { exact: true })).toBeFocused();
+    const title = 'Chuyên viên phân tích thử nghiệm';
+    await admin.getByLabel('Tên nghề', { exact: true }).fill(title);
+    await admin
+      .getByLabel('Mô tả công việc', { exact: true })
+      .fill('Phân tích dữ liệu để giải thích kết quả nghiên cứu.');
+    await admin
+      .getByLabel(/Công việc thường gặp/)
+      .fill('Kiểm tra dữ liệu đầu vào\nTrình bày kết quả');
+    await admin
+      .getByLabel('Đào tạo và bằng cấp')
+      .fill('Học theo dự án phân tích.');
+    await admin
+      .getByLabel('Tên và phiên bản nguồn')
+      .fill('Biên tập nội bộ thử nghiệm');
+    const isYes = (type: string, index: number) =>
+      type === 'I' || index % 5 === 0;
+    for (const code of codes) {
+      const yes = questions.filter(
+        (question, index) => question.type === code && isYes(code, index),
+      ).length;
+      await admin
+        .getByLabel(new RegExp(`^${code} ·`))
+        .fill(((yes / 18) * 7).toFixed(2));
+    }
+    await admin.getByLabel('Thêm kỹ năng').selectOption('2.B.3.e');
+    await admin.getByLabel('Mức yêu cầu /5').fill('3');
+    await admin.getByLabel('Tầm quan trọng /5').fill('4');
+    for (const width of [390, 1440]) {
+      await admin.setViewportSize({ width, height: 900 });
+      assert.equal(
+        await admin.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+        true,
+      );
+      await admin.evaluate(() => window.scrollTo(0, 0));
+      await admin.screenshot({
+        path: join(fixture.directory, `career-editor-${width}.png`),
+        fullPage: true,
+      });
+    }
+    await admin.getByRole('button', { name: 'Lưu nghề nháp' }).click();
+    await expect(
+      admin.getByRole('status').filter({ hasText: 'Đã tạo nghề nháp' }),
+    ).toBeVisible();
+    const created = await fixture.prisma.career.findFirstOrThrow({
+      where: { title },
+    });
+    const png = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAYAAAAECAIAAAAiZtkUAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAAEUlEQVQImWOQKKhEQwzkCgEAivEYGZwMFxgAAAAASUVORK5CYII=',
+      'base64',
+    );
+    await admin.locator('input[type=file]').setInputFiles({
+      name: 'fixture.png',
+      mimeType: 'image/png',
+      buffer: png,
+    });
+    await admin
+      .getByLabel('Mô tả ảnh', { exact: true })
+      .fill('Hình minh họa thử nghiệm');
+    await admin.getByRole('button', { name: 'Lưu ảnh', exact: true }).click();
+    await expect(
+      admin.getByRole('img', { name: 'Hình minh họa thử nghiệm' }),
+    ).toBeVisible();
+    await admin.getByRole('button', { name: 'Về danh sách nghề' }).click();
+    await admin.getByLabel('Tìm nghề để quản lý').fill(title);
+    await admin.getByRole('button', { name: 'Tìm kiếm', exact: true }).click();
+    const adminCard = admin.getByRole('article').filter({ hasText: title });
+    await adminCard.getByRole('button', { name: 'Xuất bản nghề' }).click();
+    await expect(
+      adminCard.getByRole('button', { name: 'Ẩn nghề' }),
+    ).toBeVisible();
     const page = await browser.newPage({
       viewport: { width: 1440, height: 900 },
+      reducedMotion: 'reduce',
     });
-    await page.goto(origin + '/login');
-    await page
-      .getByLabel('Email trường hoặc cá nhân')
-      .fill('browser-career@example.test');
-    await page
-      .getByLabel('Mật khẩu', { exact: true })
-      .fill('Fixture-password-123');
-    await page
-      .getByRole('button', { name: 'Đăng nhập vào Trang của tôi →' })
-      .click();
+    await login(page, owner.email);
     await expect(page).toHaveURL(/\/dashboard$/);
     stage = 'assessment-108';
     await page.goto(origin + '/assessment');
-    await page
-      .getByRole('button', { name: 'Bắt đầu bài trắc nghiệm', exact: true })
-      .click();
+    await page.getByRole('button', { name: 'Bắt đầu', exact: true }).click();
     for (let index = 0; index < questions.length; index++) {
-      const yes = questions[index].type === 'I' || index % 5 === 0;
+      const yes = isYes(questions[index].type, index);
       await page
         .getByRole('radio', {
-          name: yes ? 'Có — Tôi thích' : 'Không — Tôi không thích',
+          name: yes ? 'Có, mình thích' : 'Không, mình không thích',
           exact: true,
         })
         .check();
@@ -170,16 +272,22 @@ async function main() {
     );
 
     stage = 'profile-and-catalog';
-    await page.goto(origin + '/careers/15-1252.00');
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText(
-      'Software Developers',
-    );
+    await page.goto(origin + `/careers/${created.id}`);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(title);
+    const cover = page.getByRole('img', { name: 'Hình minh họa thử nghiệm' });
+    await expect(cover).toBeVisible();
+    await expect
+      .poll(() =>
+        cover.evaluate((image: HTMLImageElement) => image.naturalWidth),
+      )
+      .toBeGreaterThan(0);
+    await expect(page.getByText('Kiểm tra dữ liệu đầu vào')).toBeVisible();
     await page
-      .getByRole('link', { name: 'Chọn làm mục tiêu trong hồ sơ' })
+      .getByRole('link', { name: 'Chọn làm mục tiêu', exact: true })
       .click();
-    await expect(page.getByLabel('Mã nghề mục tiêu')).toHaveValue('15-1252.00');
+    await expect(page.getByLabel('Mã nghề mục tiêu')).toHaveValue(created.id);
     await page.getByLabel('Mức Programming').selectOption('0');
-    await page.getByRole('button', { name: 'Lưu hồ sơ định hướng' }).click();
+    await page.getByRole('button', { name: 'Lưu kỹ năng và mục tiêu' }).click();
     await expect
       .poll(
         async () =>
@@ -193,16 +301,19 @@ async function main() {
     stage = 'recommendation';
     await page.goto(origin + '/recommendations');
     await page
-      .getByRole('button', { name: 'Tạo gợi ý nghề', exact: true })
+      .getByRole('button', { name: 'Xem nghề phù hợp', exact: true })
       .click();
-    await expect(page.locator('.platform-grid article')).toHaveCount(20);
+    await expect(page.locator('.platform-grid article')).toHaveCount(10);
+    await expect(
+      page.getByRole('heading', { name: new RegExp(title) }),
+    ).toBeVisible();
     stage = 'roadmap';
     await page.goto(origin + '/roadmap');
     await page
-      .getByRole('button', { name: 'Tạo lộ trình từ mục tiêu', exact: true })
+      .getByRole('button', { name: 'Tạo lộ trình', exact: true })
       .click();
     await expect(
-      page.getByRole('progressbar', { name: 'Tiến độ Software Developers' }),
+      page.getByRole('progressbar', { name: `Tiến độ ${title}` }),
     ).toBeVisible();
     await page
       .locator('.career-platform textarea')
@@ -223,7 +334,7 @@ async function main() {
       await page.setViewportSize({ width, height: 900 });
       await page.reload();
       await expect(
-        page.getByRole('progressbar', { name: 'Tiến độ Software Developers' }),
+        page.getByRole('progressbar', { name: `Tiến độ ${title}` }),
       ).toBeVisible();
       assert.equal(
         await page.evaluate(
@@ -239,8 +350,26 @@ async function main() {
     }
     await page.goto(origin + '/dashboard');
     await expect(
-      page.getByRole('region', { name: 'Phân tích hành trình hướng nghiệp' }),
+      page.getByRole('region', { name: 'Nhìn lại các bước đã qua' }),
     ).toContainText('1 bản gợi ý đã tạo');
+    if (webOnly) {
+      stage = 'archive-and-history';
+      const saved = await fixture.prisma.recommendationRun.findFirstOrThrow({
+        where: { userId: owner.id },
+      });
+      await adminCard.getByRole('button', { name: 'Ẩn nghề' }).click();
+      await expect(
+        adminCard.getByRole('button', { name: 'Xuất bản nghề' }),
+      ).toBeVisible();
+      await page.goto(
+        origin + `/recommendations/${saved.id}?careerId=${created.id}`,
+      );
+      await expect(page.getByRole('heading', { name: title })).toBeVisible();
+      console.log(
+        `Career editor browser smoke passed. Screenshots: ${fixture.directory}`,
+      );
+      return;
+    }
     stage = 'advisor-connect';
     await page.goto(origin + '/advisor');
     await page
@@ -261,7 +390,7 @@ async function main() {
     await expect(page.getByRole('log')).toContainText(
       'Local integrated browser protocol fixture answer.',
     );
-    assert.equal(wire[0].profile_json.career_context.target.id, '15-1252.00');
+    assert.equal(wire[0].profile_json.career_context.target.id, created.id);
     assert.equal(wire[0].profile_json.career_context.roadmaps[0].completed, 1);
     stage = 'advisor-reload';
     await page.reload();
@@ -273,7 +402,7 @@ async function main() {
       JSON.stringify(
         {
           mode: 'isolated-real-frontend-backend-db-redis-local-ai-protocol',
-          careers: 923,
+          careers: await fixture.prisma.career.count(),
           skills: 35,
           assessment:
             '108 binary fixture questions completed through the real React UI',
@@ -297,8 +426,10 @@ async function main() {
       preview.kill('SIGTERM');
       await exited;
     }
-    for (const c of ai.clients) c.terminate();
-    await new Promise<void>((r) => ai.close(() => r()));
+    if (ai) {
+      for (const c of ai.clients) c.terminate();
+      await new Promise<void>((r) => ai.close(() => r()));
+    }
     await fixture.stop();
   }
 }

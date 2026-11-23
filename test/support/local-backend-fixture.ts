@@ -136,6 +136,7 @@ export class LocalBackendFixture {
         REDIS_PASSWORD: password,
         AI_WS_URL: 'ws://127.0.0.1:1',
         CORS_ORIGINS: this.origin,
+        CAREER_IMAGE_DIRECTORY: join(this.directory, 'career-images'),
         ...this.overrides,
       };
       this.log = createWriteStream(join(this.directory, 'application.log'));

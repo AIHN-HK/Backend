@@ -10,7 +10,7 @@ import {
 import {
   algorithmVersion,
   normalizeSnapshot,
-  rankCareers,
+  rankHollandCareers,
   skillGaps,
 } from '../src/modules/career/domain/scoring';
 import { planRoadmap } from '../src/modules/career/domain/roadmap';
@@ -250,11 +250,11 @@ export async function seedDemoData(
                 sourceVersion: c.sourceVersion,
               })),
             } as unknown as Prisma.InputJsonValue,
-            items: rankCareers(
+            items: rankHollandCareers(
               normalized,
               inputProfile,
               careers.map(scoringCareer),
-            ).slice(0, 20) as unknown as Prisma.InputJsonValue,
+            ) as unknown as Prisma.InputJsonValue,
           },
         });
       const goalTarget = careers.find((c) => c.id === profile.targetCareerId);

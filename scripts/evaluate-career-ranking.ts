@@ -4,6 +4,7 @@ import {
   codes,
   defaultWeights,
   rankCareers,
+  rankHollandCareers,
   ScoringCareer,
   Vector,
   algorithmVersion,
@@ -21,19 +22,15 @@ const rows = codes.map((code, index) => {
     interests: { ...riasec },
   };
   const hybrid = rankCareers(riasec, profile, careers);
-  const baseline = rankCareers(riasec, profile, careers, {
-    riasec: 1,
-    skills: 0,
-    interests: 0,
-  });
-  const noInterests = rankCareers(riasec, profile, careers, {
-    riasec: 0.65,
-    skills: 0.25,
-    interests: 0,
-  });
+  const holland = rankHollandCareers(riasec, profile, careers);
+  const withoutProfile = rankHollandCareers(
+    riasec,
+    { interests: null, skills: [] },
+    careers,
+  );
   const neighbor = codes[(index + 1) % codes.length];
   const changed = { ...riasec, [neighbor]: riasec[neighbor] + 10 };
-  const sensitivity = rankCareers(changed, profile, careers);
+  const sensitivity = rankHollandCareers(changed, profile, careers);
   const overlap = (a: typeof hybrid, b: typeof hybrid) =>
     a
       .slice(0, 10)
@@ -42,15 +39,15 @@ const rows = codes.map((code, index) => {
   return {
     probe: `synthetic-${code}`,
     hybridTop10: hybrid.slice(0, 10).map((r) => r.careerId),
-    riasecOnlyTop10: baseline.slice(0, 10).map((r) => r.careerId),
-    overlapWithRiasecOnly: overlap(hybrid, baseline),
-    overlapWithoutAdditionalInterests: overlap(hybrid, noInterests),
-    overlapAfterTenPointPerturbation: overlap(hybrid, sensitivity),
+    riasecOnlyTop10: holland.map((r) => r.careerId),
+    overlapWithLegacyHybrid: overlap(holland, hybrid),
+    overlapWithoutProfile: overlap(holland, withoutProfile),
+    overlapAfterTenPointPerturbation: overlap(holland, sensitivity),
   };
 });
 const report = {
   algorithmVersion,
-  weights: defaultWeights,
+  legacyWeights: defaultWeights,
   dataset: dataset.version,
   careers: careers.length,
   method:

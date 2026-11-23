@@ -1,4 +1,6 @@
 import { createHmac } from 'node:crypto';
+import { chmod, readdir } from 'node:fs/promises';
+import { join } from 'node:path';
 import { JwtService } from '@nestjs/jwt';
 import request = require('supertest');
 import WebSocket = require('ws');
@@ -11,6 +13,7 @@ jest.setTimeout(180000);
 describe('career journey against migrated PostgreSQL, Redis, Bull and local AI protocol', () => {
   let fixture: LocalBackendFixture, ai: WebSocket.Server, socket: Socket;
   let access: string,
+    adminToken: string,
     otherAccess: string,
     owner: number,
     attemptId: number,
@@ -189,7 +192,8 @@ describe('career journey against migrated PostgreSQL, Redis, Bull and local AI p
       .send({ attemptId })
       .expect(201);
     runId = response.body.data.id;
-    expect(response.body.data.items).toHaveLength(20);
+    expect(response.body.data.algorithmVersion).toBe('aihn-riasec-2.0.0');
+    expect(response.body.data.items).toHaveLength(10);
     for (const row of response.body.data.items) {
       expect(row.score).toBeCloseTo(
         row.contributions.reduce(
@@ -293,7 +297,7 @@ describe('career journey against migrated PostgreSQL, Redis, Bull and local AI p
         yob: new Date('2000-01-01'),
       },
     });
-    const adminToken = new JwtService({ secret: fixture.secret }).sign({
+    adminToken = new JwtService({ secret: fixture.secret }).sign({
       userId: admin.id,
     });
     const detail = await request(fixture.origin)
@@ -318,7 +322,7 @@ describe('career journey against migrated PostgreSQL, Redis, Bull and local AI p
       .get(`/api/v1/career/recommendations/${runId}`)
       .auth(access, { type: 'bearer' })
       .expect(200);
-    expect(saved.body.data.items.length).toBe(20);
+    expect(saved.body.data.items.length).toBe(10);
     expect(
       await fixture.prisma.adminAuditLog.count({
         where: { actorId: admin.id, entity: 'Career' },
@@ -393,5 +397,181 @@ describe('career journey against migrated PostgreSQL, Redis, Bull and local AI p
       .get(`/api/v1/chat/sessions/${session.sessionId}/messages`)
       .auth(otherAccess, { type: 'bearer' })
       .expect(403);
+  });
+  it('creates and edits an internal occupation, protects its image, and keeps saved rankings and goals', async () => {
+    const api = request(fixture.origin);
+    const auth = (req: request.Test) =>
+      req.auth(adminToken, { type: 'bearer' });
+    const adminPath = '/api/v1/admin/career-data';
+    const saved = await fixture.prisma.recommendationRun.findUniqueOrThrow({
+      where: { id: runId },
+    });
+    const normalized = (saved.input as { normalized: Record<string, number> })
+      .normalized;
+    const riasec = Object.fromEntries(
+      codes.map((code) => [code, (normalized[code] / 100) * 7]),
+    );
+    const skillId = '2.B.3.e';
+    const draft = {
+      title: 'Nghề biên tập thử',
+      description: 'Mô tả nghề.',
+      riasec: Object.fromEntries(codes.map((code) => [code, 0])),
+      sourceKind: 'internal',
+      sourceVersion: 'Biên tập nội bộ',
+      sourceUrl: null,
+      tasks: [' Kiểm tra dữ liệu '],
+      education: 'Học theo dự án',
+      skills: [{ skillId, importance: 4, level: 3 }],
+    };
+    await api.post(adminPath).send(draft).expect(401);
+    await api
+      .post(adminPath)
+      .auth(access, { type: 'bearer' })
+      .send(draft)
+      .expect(403);
+    const created = (await auth(api.post(adminPath)).send(draft).expect(201))
+      .body.data;
+    expect(created).toMatchObject({
+      active: false,
+      revision: 1,
+      sourceUrl: null,
+      tasks: ['Kiểm tra dữ liệu'],
+    });
+    expect(created.id).toMatch(/^[a-f0-9-]{36}$/);
+    const path = `${adminPath}/${created.id}`;
+    const publicPath = `/api/v1/careers/${created.id}`;
+    await api.get(publicPath).expect(404);
+    await auth(api.patch(path)).send({ revision: 1, active: true }).expect(400);
+    await auth(api.patch(path))
+      .send({
+        revision: 1,
+        skills: [{ skillId: 'unknown', level: 1, importance: 1 }],
+      })
+      .expect(400);
+    await auth(api.patch(path))
+      .send({ revision: 1, skills: [...draft.skills, ...draft.skills] })
+      .expect(400);
+    const edits = await Promise.all(
+      ['a', 'b'].map((suffix) =>
+        auth(api.patch(path)).send({
+          revision: 1,
+          riasec,
+          title: `${draft.title} ${suffix}`,
+        }),
+      ),
+    );
+    expect(edits.map((res) => res.status).sort()).toEqual([200, 409]);
+    const audit = () =>
+      fixture.prisma.adminAuditLog.count({
+        where: { entity: 'Career', targetId: created.id },
+      });
+    expect(await audit()).toBe(2);
+    const png = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAYAAAAECAIAAAAiZtkUAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAAEUlEQVQImWOQKKhEQwzkCgEAivEYGZwMFxgAAAAASUVORK5CYII=',
+      'base64',
+    );
+    const upload = (revision: number, image: Buffer, mime = 'image/png') =>
+      auth(api.put(`${path}/image`))
+        .field('revision', String(revision))
+        .field('alt', 'Hình hướng nghiệp thử')
+        .attach('image', image, { filename: 'career.png', contentType: mime });
+    const limit = 5 * 1024 * 1024;
+    const image = (
+      await upload(
+        2,
+        Buffer.concat([png, Buffer.alloc(limit - png.length)]),
+      ).expect(200)
+    ).body.data;
+    expect(image).toMatchObject({
+      revision: 3,
+      imageAlt: 'Hình hướng nghiệp thử',
+    });
+    expect(image).not.toHaveProperty('imageKey');
+    await api.get(`${publicPath}/image`).expect(404);
+    await api.get(image.imageUrl).auth(access, { type: 'bearer' }).expect(403);
+    const adminImage = await auth(api.get(image.imageUrl))
+      .expect(200)
+      .expect('content-type', /image\/webp/);
+    await upload(3, Buffer.from('<svg/>')).expect(400);
+    await upload(3, png, 'image/jpeg').expect(400);
+    const oversized = await upload(3, Buffer.alloc(limit + 1));
+    expect([400, 413]).toContain(oversized.status);
+    await upload(2, png).expect(409);
+    const imageDirectory = join(fixture.directory, 'career-images');
+    if (process.getuid && process.getuid() !== 0) {
+      await chmod(imageDirectory, 0o500);
+      try {
+        await upload(3, png).expect(500);
+      } finally {
+        await chmod(imageDirectory, 0o700);
+      }
+    }
+    expect(
+      await readdir(join(fixture.directory, 'career-images')),
+    ).toHaveLength(1);
+    expect((await auth(api.get(image.imageUrl)).expect(200)).body).toEqual(
+      adminImage.body,
+    );
+    expect(await audit()).toBe(3);
+    await auth(api.patch(path)).send({ revision: 3, active: true }).expect(200);
+    const published = (await api.get(publicPath).expect(200)).body.data;
+    await api.get(published.imageUrl).expect(200);
+    const recommend = () =>
+      api
+        .post('/api/v1/career/recommendations')
+        .auth(access, { type: 'bearer' })
+        .send({ attemptId })
+        .expect(201);
+    const ranked = (await recommend()).body.data;
+    const match = ranked.items.find((item) => item.careerId === created.id);
+    expect(match).toMatchObject({ sourceKind: 'internal', sourceUrl: null });
+    expect(match.score).toBeCloseTo(100);
+    await api
+      .put('/api/v1/career/profile')
+      .auth(access, { type: 'bearer' })
+      .send({
+        revision: 1,
+        targetCareerId: created.id,
+        skills: [{ skillId, level: 5 }],
+      })
+      .expect(200);
+    const rescored = (await recommend()).body.data;
+    expect(rescored.items.map((item) => item.careerId)).toEqual(
+      ranked.items.map((item) => item.careerId),
+    );
+    expect(
+      rescored.items.find((item) => item.careerId === created.id).components
+        .skills,
+    ).toBe(100);
+    await api
+      .post('/api/v1/career/goals')
+      .auth(access, { type: 'bearer' })
+      .send({ careerId: created.id })
+      .expect(201);
+    await auth(api.patch(path))
+      .send({ revision: 4, active: false, title: 'Tên đã cập nhật' })
+      .expect(200);
+    await api.get(published.imageUrl).expect(404);
+    await auth(api.delete(`${path}/image?revision=5`)).expect(200);
+    expect(
+      await readdir(join(fixture.directory, 'career-images')),
+    ).toHaveLength(0);
+    expect(
+      (await recommend()).body.data.items.some(
+        (item) => item.careerId === created.id,
+      ),
+    ).toBe(false);
+    const historical = await api
+      .get(`/api/v1/career/recommendations/${ranked.id}`)
+      .auth(access, { type: 'bearer' })
+      .expect(200);
+    expect(historical.body.data.items).toEqual(ranked.items);
+    const goals = await api
+      .get('/api/v1/career/goals')
+      .auth(access, { type: 'bearer' })
+      .expect(200);
+    expect(goals.body.data.some((goal) => goal.careerId === created.id)).toBe(
+      true,
+    );
   });
 });

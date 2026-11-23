@@ -6,7 +6,8 @@ import { Reflector } from '@nestjs/core';
 import { mkdtemp, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { avatarImage as sharp } from './avatar-image';
+import sharpModule = require('sharp');
+const sharp = sharpModule as unknown as typeof import('sharp').default;
 import request = require('supertest');
 import { AvatarController } from './avatar.controller';
 import {

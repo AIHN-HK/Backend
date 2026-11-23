@@ -5,13 +5,22 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import { CareerRepository } from './career.repository';
-import { CareerProfileInput, CareerQuery } from './career.dto';
+import {
+  CareerRepository,
+  validateCareerSource,
+  validateCareerVector,
+} from './career.repository';
+import {
+  CareerProfileInput,
+  CareerQuery,
+  CreateCareerInput,
+  PatchCareerInput,
+} from './career.dto';
 import {
   algorithmVersion,
   codes,
   normalizeSnapshot,
-  rankCareers,
+  rankHollandCareers,
   ScoringCareer,
   ScoringProfile,
   Vector,
@@ -46,19 +55,66 @@ export function scoringCareer(
 ): ScoringCareer {
   const riasec = vector(row?.riasec, 7);
   if (!row || !riasec) throw new BadRequestException('Invalid career dataset');
-  return { ...row, riasec };
+  return {
+    ...row,
+    riasec,
+    sourceKind: row.sourceKind === 'internal' ? 'internal' : 'external',
+  };
 }
+
+export function careerView<
+  T extends { id: string; revision: number; imageKey: string | null },
+>({ imageKey, ...career }: T, admin = false) {
+  const route = admin ? 'admin/career-data' : 'careers';
+  return {
+    ...career,
+    imageUrl: imageKey
+      ? `/api/v1/${route}/${encodeURIComponent(career.id)}/image?v=${career.revision}`
+      : null,
+  };
+}
+
 @Injectable()
 export class CareerService {
   constructor(private readonly repository: CareerRepository) {}
+  async createCareer(input: CreateCareerInput, actor: number) {
+    validateCareerSource(
+      input.sourceKind,
+      input.sourceUrl,
+      input.sourceVersion,
+    );
+    if (
+      new Set(input.skills.map(({ skillId }) => skillId)).size !==
+      input.skills.length
+    )
+      throw new BadRequestException('Kỹ năng bị trùng.');
+    return careerView(await this.repository.createCareer(input, actor), true);
+  }
+  async updateCareer(id: string, input: PatchCareerInput, actor: number) {
+    if (input.active && input.riasec) validateCareerVector(input.riasec);
+    return careerView(
+      await this.repository.updateCareer(id, input, actor),
+      true,
+    );
+  }
+  async adminDetail(id: string) {
+    const career = await this.repository.career(id, true);
+    if (!career) throw new NotFoundException('Career not found');
+    return careerView(career, true);
+  }
   async list(query: CareerQuery, all = false) {
-    if (!query.code)
-      return this.repository.list(
+    if (!query.code) {
+      const result = await this.repository.list(
         query.q?.trim() ?? '',
         query.page,
         query.limit,
         all,
       );
+      return {
+        ...result,
+        items: result.items.map((row) => careerView(row, all)),
+      };
+    }
     // Six dimensions are JSON in sourced data; filter a bounded catalog in memory.
     const rows = await this.repository.published(all);
     const q = query.q?.trim().toLowerCase() ?? '';
@@ -75,10 +131,9 @@ export class CareerService {
           )[0] === query.code,
     );
     return {
-      items: matches.slice(
-        (query.page - 1) * query.limit,
-        query.page * query.limit,
-      ),
+      items: matches
+        .slice((query.page - 1) * query.limit, query.page * query.limit)
+        .map((row) => careerView(row, all)),
       total: matches.length,
       page: query.page,
       limit: query.limit,
@@ -90,7 +145,7 @@ export class CareerService {
   async detail(id: string) {
     const row = await this.repository.career(id);
     if (!row) throw new NotFoundException('Career not found');
-    return row;
+    return careerView(row);
   }
   async profile(userId: number) {
     return (
@@ -137,11 +192,11 @@ export class CareerService {
     if (!careers.length)
       throw new BadRequestException('Career dataset has not been imported');
     const data = profileData(profile);
-    const items = rankCareers(
+    const items = rankHollandCareers(
       normalized,
       data,
       careers.map(scoringCareer),
-    ).slice(0, 20);
+    );
     return this.repository.createRun({
       userId,
       attemptId,
@@ -167,8 +222,5 @@ export class CareerService {
     const run = await this.repository.run(userId, id);
     if (!run) throw new NotFoundException('Recommendation not found');
     return run;
-  }
-  publish(id: string, revision: number, active: boolean, actorId: number) {
-    return this.repository.publish(id, revision, active, actorId);
   }
 }

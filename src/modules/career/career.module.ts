@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { resolve } from 'node:path';
 import {
   CareerController,
   PersonalCareerController,
@@ -10,6 +11,14 @@ import { CareerProgressRepository } from './career-progress.repository';
 import { CareerProgressService } from './career-progress.service';
 import { CareerRepository } from './career.repository';
 import { CareerService } from './career.service';
+import {
+  AdminCareerImageController,
+  CareerImageController,
+} from './career-image.controller';
+import {
+  CAREER_IMAGE_DIRECTORY,
+  CareerImageService,
+} from './career-image.service';
 @Module({
   controllers: [
     CareerController,
@@ -17,12 +26,20 @@ import { CareerService } from './career.service';
     AdminCareerController,
     CareerProgressController,
     AdminCareerAnalyticsController,
+    CareerImageController,
+    AdminCareerImageController,
   ],
   providers: [
     CareerRepository,
     CareerService,
     CareerProgressRepository,
     CareerProgressService,
+    CareerImageService,
+    {
+      provide: CAREER_IMAGE_DIRECTORY,
+      useFactory: () =>
+        resolve(process.env.CAREER_IMAGE_DIRECTORY || 'storage/career-images'),
+    },
   ],
   exports: [CareerService, CareerProgressService],
 })

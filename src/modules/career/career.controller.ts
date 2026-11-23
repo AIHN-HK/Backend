@@ -19,10 +19,12 @@ import {
   CareerProfileInput,
   CareerQuery,
   CreateRecommendationInput,
-  PublishCareerInput,
   CreateGoalInput,
   UpdateGoalTaskInput,
   GoalRevisionInput,
+  CreateCareerInput,
+  UpdateCareerInput,
+  PatchCareerInput,
 } from './career.dto';
 
 @Controller('careers')
@@ -77,12 +79,28 @@ export class AdminCareerController {
   @Get('skills') skills() {
     return this.service.skills();
   }
-  @Patch(':id') publish(
+  @Post() create(
+    @CurrentUser('id') owner: number,
+    @Body() body: CreateCareerInput,
+  ) {
+    return this.service.createCareer(body, owner);
+  }
+  @Get(':id') detail(@Param('id') id: string) {
+    return this.service.adminDetail(id);
+  }
+  @Put(':id') update(
     @CurrentUser('id') owner: number,
     @Param('id') id: string,
-    @Body() body: PublishCareerInput,
+    @Body() body: UpdateCareerInput,
   ) {
-    return this.service.publish(id, body.revision, body.active, owner);
+    return this.service.updateCareer(id, body, owner);
+  }
+  @Patch(':id') patch(
+    @CurrentUser('id') owner: number,
+    @Param('id') id: string,
+    @Body() body: PatchCareerInput,
+  ) {
+    return this.service.updateCareer(id, body, owner);
   }
 }
 

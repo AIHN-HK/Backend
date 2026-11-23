@@ -7,10 +7,13 @@ import {
 import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { avatarImage as sharp } from './avatar-image';
+import {
+  MAX_IMAGE_BYTES,
+  normalizeStoredImage,
+} from '../../core/utils/stored-image';
 
 export const AVATAR_DIRECTORY = Symbol('AVATAR_DIRECTORY');
-export const MAX_AVATAR_BYTES = 5 * 1024 * 1024;
+export const MAX_AVATAR_BYTES = MAX_IMAGE_BYTES;
 
 @Injectable()
 export class AvatarService {
@@ -36,35 +39,7 @@ export class AvatarService {
 
   async save(userId: number, file?: { buffer: Buffer; mimetype: string }) {
     const destination = this.filename(userId);
-    if (!file?.buffer.length || file.buffer.length > MAX_AVATAR_BYTES) {
-      throw new BadRequestException('Chọn ảnh JPG, PNG hoặc WebP tối đa 5 MB.');
-    }
-    let image: Buffer;
-    try {
-      const input = sharp(file.buffer, { limitInputPixels: 16_000_000 });
-      const metadata = await input.metadata();
-      const allowed = {
-        jpeg: 'image/jpeg',
-        png: 'image/png',
-        webp: 'image/webp',
-      };
-      if (
-        !Object.prototype.hasOwnProperty.call(allowed, metadata.format ?? '') ||
-        allowed[metadata.format as keyof typeof allowed] !== file.mimetype ||
-        (metadata.pages ?? 1) > 1
-      ) {
-        throw new Error('Unsupported avatar');
-      }
-      image = await input
-        .rotate()
-        .resize(512, 512, { fit: 'cover' })
-        .webp({ quality: 85 })
-        .toBuffer();
-    } catch {
-      throw new BadRequestException(
-        'Ảnh không hợp lệ. Chọn ảnh JPG, PNG hoặc WebP tĩnh.',
-      );
-    }
+    const image = await normalizeStoredImage(file, 512, 'cover');
     await mkdir(this.directory, { recursive: true, mode: 0o700 });
     const temporary = join(this.directory, `.${userId}-${randomUUID()}.tmp`);
     try {
