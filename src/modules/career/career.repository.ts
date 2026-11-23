@@ -1,3 +1,4 @@
+import { localizedCareerFilters } from './career-localization';
 import {
   ConflictException,
   Injectable,
@@ -23,6 +24,7 @@ export class CareerRepository {
               { title: { contains: q, mode: 'insensitive' } },
               { description: { contains: q, mode: 'insensitive' } },
               { id: { contains: q } },
+              ...(!all ? localizedCareerFilters(q) : []),
             ],
           }
         : {}),

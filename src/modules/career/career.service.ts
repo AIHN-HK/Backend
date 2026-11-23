@@ -1,3 +1,4 @@
+import { matchesLocalizedCareer } from './career-localization';
 import {
   BadRequestException,
   Injectable,
@@ -64,7 +65,8 @@ export class CareerService {
     const matches = rows.filter(
       (r) =>
         (!q ||
-          `${r.id} ${r.title} ${r.description}`.toLowerCase().includes(q)) &&
+          `${r.id} ${r.title} ${r.description}`.toLowerCase().includes(q) ||
+          (!all && matchesLocalizedCareer(r, q))) &&
         codes
           .slice()
           .sort(

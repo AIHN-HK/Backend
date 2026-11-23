@@ -1,3 +1,4 @@
+import { localizeCareer } from './career-localization';
 import {
   Body,
   Controller,
@@ -27,14 +28,15 @@ import {
 @Controller('careers')
 export class CareerController {
   constructor(private readonly service: CareerService) {}
-  @Public() @Get() list(@Query() query: CareerQuery) {
-    return this.service.list(query);
+  @Public() @Get() async list(@Query() query: CareerQuery) {
+    const catalog = await this.service.list(query);
+    return { ...catalog, items: catalog.items.map(localizeCareer) };
   }
   @Public() @Get('skills') skills() {
     return this.service.skills();
   }
-  @Public() @Get(':id') detail(@Param('id') id: string) {
-    return this.service.detail(id);
+  @Public() @Get(':id') async detail(@Param('id') id: string) {
+    return localizeCareer(await this.service.detail(id));
   }
 }
 @Controller('career')
