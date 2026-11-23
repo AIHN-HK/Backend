@@ -5,14 +5,16 @@ import { MailService } from './mail_service';
 it.each([
   ['smtp.gmail.com', 'abcdefghijklmnop'],
   ['smtp.example.test', 'abcd efgh ijkl mnop'],
+  ['127.0.0.1', undefined],
 ])('uses the correct SMTP credential format for %s', async (host, password) => {
+  const user = password === undefined ? '' : 'sender@example.test';
   const env = jest.replaceProperty(process, 'env', {
     ...process.env,
     NODE_ENV: 'development',
     MAIL_HOST: host,
     MAIL_PORT: '587',
-    MAIL_USER: 'sender@example.test',
-    MAIL_PASS: 'abcd efgh ijkl mnop',
+    MAIL_USER: user,
+    MAIL_PASS: user ? 'abcd efgh ijkl mnop' : '',
     MAIL_FROM: 'sender@example.test',
   });
   const sendMail = jest.fn().mockResolvedValue(undefined);
@@ -24,7 +26,7 @@ it.each([
     expect(transport).toHaveBeenCalledWith(
       expect.objectContaining({
         host,
-        auth: { user: 'sender@example.test', pass: password },
+        auth: user ? { user, pass: password } : undefined,
       }),
     );
     expect(sendMail).toHaveBeenCalledTimes(1);

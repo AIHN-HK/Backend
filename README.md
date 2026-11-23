@@ -37,6 +37,23 @@ required application tables/columns as well as the database connection and Redis
 The Holland question bank is now included in setup; no separate seed step is
 required for a new database. Starting the server does not automatically reseed it.
 
+### Thử OTP trên localhost với Mailpit
+
+Khi PostgreSQL và Redis local đã sẵn sàng, chạy từ thư mục `Backend`.
+
+```bash
+docker compose up -d mailpit
+pnpm run start:dev:mailpit
+```
+
+Mở trang đăng ký trên web và gửi mã với email thử, ví dụ `student@example.test`.
+Mở hộp thư Mailpit tại <http://127.0.0.1:8025>, lấy mã mới nhất rồi hoàn tất xác thực.
+Mailpit cũng nhận mã cho luồng quên mật khẩu của tài khoản thử đã tạo.
+
+Lệnh `start:dev:mailpit` dùng SMTP local trong phiên Backend này. Hãy dừng tiến trình
+Backend cũ nếu nó đang chiếm cổng API. Dùng lại `pnpm run start:dev` để gửi qua SMTP
+đã đặt trong `.env`. Dừng hộp thư bằng `docker compose stop mailpit`.
+
 ## Initial data and demo login
 
 The seed uses the checked-in source data and does not download a dataset or call
