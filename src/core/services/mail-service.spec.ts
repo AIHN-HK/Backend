@@ -1,5 +1,38 @@
 import { createServer } from 'node:net';
+import * as nodemailer from 'nodemailer';
 import { MailService } from './mail_service';
+
+it.each([
+  ['smtp.gmail.com', 'abcdefghijklmnop'],
+  ['smtp.example.test', 'abcd efgh ijkl mnop'],
+])('uses the correct SMTP credential format for %s', async (host, password) => {
+  const env = jest.replaceProperty(process, 'env', {
+    ...process.env,
+    NODE_ENV: 'development',
+    MAIL_HOST: host,
+    MAIL_PORT: '587',
+    MAIL_USER: 'sender@example.test',
+    MAIL_PASS: 'abcd efgh ijkl mnop',
+    MAIL_FROM: 'sender@example.test',
+  });
+  const sendMail = jest.fn().mockResolvedValue(undefined);
+  const transport = jest.spyOn(nodemailer, 'createTransport').mockReturnValue({
+    sendMail,
+  } as unknown as nodemailer.Transporter);
+  try {
+    await new MailService().sendOtp('student@example.test', '234567');
+    expect(transport).toHaveBeenCalledWith(
+      expect.objectContaining({
+        host,
+        auth: { user: 'sender@example.test', pass: password },
+      }),
+    );
+    expect(sendMail).toHaveBeenCalledTimes(1);
+  } finally {
+    transport.mockRestore();
+    env.restore();
+  }
+});
 
 it('delivers the configured OTP to an owned local SMTP capture without logging it', async () => {
   let captured = '';

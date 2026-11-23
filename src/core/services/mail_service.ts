@@ -8,13 +8,19 @@ export class MailService {
 
   constructor() {
     if (process.env.NODE_ENV !== 'production') {
+      const host = process.env.MAIL_HOST;
+      const password = process.env.MAIL_PASS;
       this.transporter = nodemailer.createTransport({
-        host: process.env.MAIL_HOST,
+        host,
         port: Number(process.env.MAIL_PORT),
         secure: false,
         auth: {
           user: process.env.MAIL_USER,
-          pass: process.env.MAIL_PASS,
+          // Google displays app passwords in groups separated by spaces.
+          pass:
+            host?.toLowerCase() === 'smtp.gmail.com'
+              ? password?.replace(/\s/g, '')
+              : password,
         },
         connectionTimeout: 10000,
         greetingTimeout: 10000,
