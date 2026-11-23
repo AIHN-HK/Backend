@@ -1,4 +1,9 @@
-import { HttpException, HttpStatus, Injectable } from '@nestjs/common';
+import {
+  HttpException,
+  HttpStatus,
+  Injectable,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from 'src/core/database/prisma.service';
 import { checkOtpProof, otpDigest } from './otp-proof';
@@ -8,35 +13,62 @@ import { OtpType } from 'src/core/types/otp.type';
 export class OtpRepository {
   constructor(private readonly prismaService: PrismaService) {}
 
-  async issueOtp(data: { email: string; code: string; type: OtpType }) {
+  async issueOtp(
+    data: { email: string; code: string; type: OtpType },
+    deliver: () => Promise<void>,
+  ) {
+    const code = otpDigest(data.email, data.code, data.type);
+    const reservation = await this.reserveOtp(data, code);
+    await deliver();
+    const activated = await this.prismaService.otp.updateMany({
+      where: {
+        id: reservation.id,
+        createdAt: reservation.createdAt,
+        used: reservation.used,
+      },
+      data: {
+        code,
+        expiresAt: new Date(Date.now() + 600000),
+        used: false,
+        failedAttempts: 0,
+      },
+    });
+    if (activated.count !== 1)
+      throw new ServiceUnavailableException('Chưa xác nhận được mã OTP mới.');
+  }
+
+  private async reserveOtp(
+    { email, type }: { email: string; type: OtpType },
+    code: string,
+  ) {
     try {
       return await this.prismaService.$transaction(
         async (tx) => {
           const previous = await tx.otp.findFirst({
-            where: { email: data.email, type: data.type },
-            orderBy: { createdAt: 'desc' },
+            where: { email, type },
           });
-          if (previous && Date.now() - previous.createdAt.getTime() < 60000) {
+          // createdAt tracks the last send request, including uncertain deliveries.
+          const createdAt = new Date();
+          if (previous && +createdAt - +previous.createdAt < 60000) {
             throw new HttpException(
               'Wait 1 minute before requesting a new OTP',
               HttpStatus.TOO_MANY_REQUESTS,
             );
           }
-          await tx.otp.deleteMany({
-            where: { email: data.email, type: data.type },
-          });
+          if (previous)
+            return tx.otp.update({
+              where: { id: previous.id },
+              data: { createdAt },
+            });
+          // A first request has no active code until the provider accepts the email.
           return tx.otp.create({
-            data: {
-              ...data,
-              code: otpDigest(data.email, data.code, data.type),
-              expiresAt: new Date(Date.now() + 600000),
-            },
+            data: { email, type, code, createdAt, expiresAt: createdAt },
           });
         },
         { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
       );
     } catch (error) {
-      if (error.code === 'P2034')
+      if (error.code === 'P2034' || error.code === 'P2002')
         throw new HttpException(
           'OTP request in progress; retry later',
           HttpStatus.TOO_MANY_REQUESTS,

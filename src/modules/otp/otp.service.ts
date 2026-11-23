@@ -11,14 +11,14 @@ export class OtpService {
   async deleteExistingOtps(email: string, type: OtpType) {
     return this.otpRepository.deleteManyByEmailAndType(email, type);
   }
-  async createOtpCode(data: CreateOtpDto) {
+  async sendOtpCode(
+    data: CreateOtpDto,
+    deliver: (code: string) => Promise<void>,
+  ) {
     const otpCode = generateOTP();
-    await this.otpRepository.issueOtp({
-      email: data.email,
-      code: otpCode,
-      type: data.type,
-    });
-    return otpCode;
+    await this.otpRepository.issueOtp({ ...data, code: otpCode }, () =>
+      deliver(otpCode),
+    );
   }
   async verifyOtpCode(data: verifyOtpCode) {
     await this.otpRepository.verifyProof(data.email, data.code, data.type);

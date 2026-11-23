@@ -35,13 +35,19 @@ function database() {
             (where.email === undefined || o.email === where.email) &&
             (where.code === undefined || o.code === where.code) &&
             (where.type === undefined || o.type === where.type) &&
-            !o.used &&
-            o.expiresAt > where.expiresAt.gt &&
+            (where.createdAt === undefined ||
+              +o.createdAt === +where.createdAt) &&
+            (where.used === undefined || o.used === where.used) &&
+            (where.expiresAt === undefined ||
+              o.expiresAt > where.expiresAt.gt) &&
             (!where.failedAttempts ||
               o.failedAttempts < where.failedAttempts.lt),
         );
         rows.forEach((o: any) => {
-          if (data.used) o.used = true;
+          if (data.used !== undefined) o.used = data.used;
+          if (data.code !== undefined) o.code = data.code;
+          if (data.expiresAt !== undefined) o.expiresAt = data.expiresAt;
+          if (data.failedAttempts === 0) o.failedAttempts = 0;
           if (data.failedAttempts) o.failedAttempts++;
         });
         return { count: rows.length };
@@ -50,13 +56,15 @@ function database() {
         s.otp
           .filter((o: any) => o.email === where.email && o.type === where.type)
           .at(-1),
-      deleteMany: async () => {
-        s.otp = [];
-        return { count: 1 };
+      update: async ({ where, data }: any) => {
+        const row = s.otp.find((o: any) => o.id === where.id);
+        Object.assign(row, data);
+        return { ...row };
       },
       create: async ({ data }: any) => {
-        s.otp.push({ ...data, id: 2, createdAt: new Date(), used: false });
-        return data;
+        const row = { ...data, id: 2, used: false, failedAttempts: 0 };
+        s.otp.push(row);
+        return { ...row };
       },
     },
     user: {
@@ -184,16 +192,73 @@ describe('atomic auth writes', () => {
   it('resend cannot delete the active OTP during cooldown', async () => {
     const d = database();
     d.state().otp[0].createdAt = new Date();
-    const r: any = new OtpRepository(d.db);
+    const r = new OtpRepository(d.db);
+    const deliver = jest.fn();
     await expect(
-      r.issueOtp({
-        email: 'a@example.test',
-        code: '654321',
-        type: OtpType.REGISTER,
-      }),
+      r.issueOtp(
+        {
+          email: 'a@example.test',
+          code: '654321',
+          type: OtpType.REGISTER,
+        },
+        deliver,
+      ),
     ).rejects.toMatchObject({ status: 429 });
     expect(d.state().otp[0].code).toBe(
       otpDigest('a@example.test', '123456', OtpType.REGISTER),
+    );
+    expect(deliver).not.toHaveBeenCalled();
+  });
+
+  it('keeps the previous OTP and cooldown until a new email is accepted', async () => {
+    const d = database();
+    const repository = new OtpRepository(d.db);
+    const email = 'a@example.test';
+    const type = OtpType.REGISTER;
+    const next = { email, type, code: '654321' };
+
+    await expect(
+      repository.issueOtp(next, async () => {
+        await expect(
+          repository.verifyProof(email, '123456', type),
+        ).resolves.toBe(1);
+        throw new Error('Mail provider timed out');
+      }),
+    ).rejects.toThrow('Mail provider timed out');
+    expect(d.state().otp[0].failedAttempts).toBe(1);
+    await expect(repository.verifyProof(email, '123456', type)).resolves.toBe(
+      1,
+    );
+    const sendAgain = jest.fn(async () => {});
+    await expect(repository.issueOtp(next, sendAgain)).rejects.toMatchObject({
+      status: 429,
+    });
+    expect(sendAgain).not.toHaveBeenCalled();
+
+    d.state().otp[0].createdAt = new Date(0);
+    await repository.issueOtp(next, sendAgain);
+    expect(d.state().otp[0].failedAttempts).toBe(0);
+    await expect(
+      repository.verifyProof(email, '123456', type),
+    ).rejects.toMatchObject({ status: 401 });
+    await expect(repository.verifyProof(email, '654321', type)).resolves.toBe(
+      1,
+    );
+  });
+
+  it('does not activate a first OTP until the provider accepts it', async () => {
+    const d = database();
+    d.state().otp = [];
+    const repository = new OtpRepository(d.db);
+    const email = 'a@example.test';
+    const type = OtpType.FORGOT_PASSWORD;
+    await repository.issueOtp({ email, type, code: '654321' }, async () => {
+      await expect(
+        repository.verifyProof(email, '654321', type),
+      ).rejects.toMatchObject({ status: 401 });
+    });
+    await expect(repository.verifyProof(email, '654321', type)).resolves.toBe(
+      2,
     );
   });
 });

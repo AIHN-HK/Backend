@@ -40,11 +40,10 @@ export class AuthService {
     if (existingUser) {
       throw new ConflictException('Email already exists');
     }
-    const otp = await this.otpService.createOtpCode({
-      email,
-      type: OtpType.REGISTER,
-    });
-    await this.mailService.sendOtp(email, otp);
+    await this.otpService.sendOtpCode(
+      { email, type: OtpType.REGISTER },
+      (otp) => this.mailService.sendOtp(email, otp),
+    );
     return { sent: true };
   }
   async sendForgotPasswordOtp(email: string) {
@@ -52,11 +51,10 @@ export class AuthService {
     if (!existingUser) {
       throw new ConflictException('Email does not exist');
     }
-    const otp = await this.otpService.createOtpCode({
-      email,
-      type: OtpType.FORGOT_PASSWORD,
-    });
-    await this.mailService.sendOtp(email, otp);
+    await this.otpService.sendOtpCode(
+      { email, type: OtpType.FORGOT_PASSWORD },
+      (otp) => this.mailService.sendOtp(email, otp),
+    );
     return { sent: true };
   }
   async verifyOtpForgetPassword(email: string, otp: string) {

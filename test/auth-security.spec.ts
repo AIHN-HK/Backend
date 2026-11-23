@@ -42,7 +42,10 @@ describe('auth secrets and revocation', () => {
       {},
       {
         deleteExistingOtps: async () => {},
-        createOtpCode: async () => '123456',
+        sendOtpCode: async (
+          _data: unknown,
+          deliver: (code: string) => Promise<void>,
+        ) => deliver('123456'),
         checkVerifyOtp: async () => true,
       },
       { sendOtp: async () => {} },
