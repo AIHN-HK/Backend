@@ -84,9 +84,7 @@ export class CareerProgressService {
     );
   }
   async regenerate(userId: number, goalId: string, revision: number) {
-    const goal = (await this.repository.goals(userId)).find(
-      (g) => g.id === goalId,
-    );
+    const goal = await this.repository.goalCareer(userId, goalId);
     if (!goal) throw new NotFoundException('Goal not found');
     const p = await this.prepare(userId, goal.careerId);
     return this.repository.regenerate(

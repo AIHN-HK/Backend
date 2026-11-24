@@ -44,3 +44,23 @@ it('reopens later phases when regeneration adds a prerequisite and keeps their e
     ],
   });
 });
+
+it('lists every owned goal and looks up an older goal by owner and ID', async () => {
+  const goals = Array.from({ length: 51 }, (_, index) => ({
+    id: String(index),
+  }));
+  const findMany = jest.fn<Promise<typeof goals>, [unknown]>(async () => goals);
+  const findFirst = jest.fn(async () => ({ careerId: 'old-career' }));
+  const repository = new CareerProgressRepository({
+    careerGoal: { findMany, findFirst },
+  } as any);
+  await expect(repository.goals(1)).resolves.toHaveLength(51);
+  expect(findMany.mock.calls[0][0]).not.toHaveProperty('take');
+  await expect(repository.goalCareer(1, '50')).resolves.toEqual({
+    careerId: 'old-career',
+  });
+  expect(findFirst).toHaveBeenCalledWith({
+    where: { userId: 1, id: '50' },
+    select: { careerId: true },
+  });
+});

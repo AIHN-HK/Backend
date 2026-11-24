@@ -16,7 +16,12 @@ export class CareerProgressRepository {
       where: { userId },
       include,
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-      take: 50,
+    });
+  }
+  goalCareer(userId: number, id: string) {
+    return this.db.careerGoal.findFirst({
+      where: { userId, id },
+      select: { careerId: true },
     });
   }
   async create(
