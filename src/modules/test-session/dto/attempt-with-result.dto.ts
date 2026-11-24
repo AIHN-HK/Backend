@@ -13,4 +13,5 @@ export class AttemptWithResultDto {
   finishAt!: Date;
   createdAt!: Date;
   result!: ResultScoreDto | null;
+  snapshots?: { snapshot: unknown } | null;
 }

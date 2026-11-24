@@ -190,6 +190,7 @@ export class GuestAssessmentService {
       analysis: await this.results.findAnalyzeResult(
         outcome.topCode,
         outcome.scores,
+        questions,
       ),
     };
   }

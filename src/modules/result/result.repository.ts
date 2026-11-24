@@ -51,8 +51,12 @@ export class ResultRepository {
     });
   }
 
-  async findAnalyzeResult(topCode: string, scores: RiasecScore) {
-    const meta = analyzeRiasec(topCode, scores);
+  async findAnalyzeResult(
+    topCode: string,
+    scores: RiasecScore,
+    questions?: unknown,
+  ) {
+    const meta = analyzeRiasec(topCode, scores, questions);
     const select = {
       code: true,
       title: true,

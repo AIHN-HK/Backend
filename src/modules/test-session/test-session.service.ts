@@ -91,7 +91,16 @@ export class TestSessionService {
             E: h.result.scoreE,
             C: h.result.scoreC,
           };
-          return { h, meta: analyzeRiasec(h.result.topCode, scores), scores };
+          const snapshot = h.snapshots?.snapshot;
+          const questions =
+            snapshot && typeof snapshot === 'object' && 'questions' in snapshot
+              ? snapshot.questions
+              : undefined;
+          return {
+            h,
+            meta: analyzeRiasec(h.result.topCode, scores, questions),
+            scores,
+          };
         });
       const hollandConditions = new Set<string>();
       const normalCodes = new Set<string>();

@@ -72,8 +72,12 @@ export class AttemptRepository {
       },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: limit + 1,
-      include: {
+      select: {
+        id: true,
+        createdAt: true,
+        finishAt: true,
         result: true,
+        snapshots: { select: { snapshot: true } },
       },
     });
   }

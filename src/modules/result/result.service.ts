@@ -74,9 +74,21 @@ export class ResultService {
       return acc;
     }, {} as RiasecScore);
 
+    const pinned = result.attempt.questionSet;
+    const snapshot =
+      pinned == null
+        ? (await this.resultRepository.getSnapshotByAttemptId(attemptId))
+            ?.snapshot
+        : undefined;
+    const questions =
+      pinned ??
+      (snapshot && typeof snapshot === 'object' && 'questions' in snapshot
+        ? snapshot.questions
+        : undefined);
     const analyzeResult = await this.resultRepository.findAnalyzeResult(
       topCode,
       scores,
+      questions,
     );
     if (!analyzeResult) {
       throw new Error(`Analyze results not found for the top code`);

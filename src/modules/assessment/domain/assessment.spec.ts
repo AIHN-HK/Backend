@@ -90,3 +90,14 @@ it('uses saved TopCode to break score ties in ranking and interpretation', () =>
     ['I', 2],
   ]);
 });
+
+it('classifies a full Yes result relative to the question count in each group', () => {
+  const scores = { R: 19, I: 18, A: 18, S: 18, E: 18, C: 18 };
+  const questions = Object.entries(scores).flatMap(([type, count]) =>
+    Array.from({ length: count }, () => ({ type })),
+  );
+  expect(analyzeRiasec('RIA', scores, questions)).toEqual({
+    type: 'ALL_HIGH',
+    condition: 'ALL_HIGH',
+  });
+});

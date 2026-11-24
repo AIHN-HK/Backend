@@ -17,14 +17,31 @@ const OPPOSITE_MAP: Record<RiasecCode, RiasecCode> = {
 export function analyzeRiasec(
   topCode: string,
   scores: RiasecScore,
+  questions?: unknown,
 ): AnalyzeMeta {
-  const highCount = RIASEC_KEYS.filter(
-    (k) => scores[k] >= 12 && scores[k] <= 18,
-  ).length;
-
-  const lowCount = RIASEC_KEYS.filter(
-    (k) => scores[k] >= 3 && scores[k] <= 6,
-  ).length;
+  const totals: RiasecScore = { R: 0, I: 0, A: 0, S: 0, E: 0, C: 0 };
+  if (Array.isArray(questions)) {
+    for (const question of questions) {
+      const type = question?.type as RiasecCode;
+      if (!RIASEC_KEYS.includes(type)) break;
+      totals[type]++;
+    }
+  }
+  // Put each group on the original 18-question scale. Legacy results have no snapshot.
+  const hasTotals =
+    Array.isArray(questions) &&
+    questions.length > 0 &&
+    RIASEC_KEYS.reduce((sum, code) => sum + totals[code], 0) ===
+      questions.length;
+  const values = RIASEC_KEYS.map((code) =>
+    hasTotals
+      ? totals[code]
+        ? (scores[code] * 18) / totals[code]
+        : 0
+      : scores[code],
+  );
+  const highCount = values.filter((value) => value >= 12 && value <= 18).length;
+  const lowCount = values.filter((value) => value >= 3 && value <= 6).length;
 
   const codes = topCode.split('') as RiasecCode[];
 
