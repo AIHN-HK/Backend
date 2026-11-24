@@ -69,7 +69,7 @@ jobs:
             cd ${{ vars.APP_DIR }}
 
             # Ensure directories exist for volume mounts (Docker will create them as root otherwise)
-            mkdir -p public/exports
+            mkdir -p public/exports storage
 
             # Log in to GitHub Container Registry
             echo "${{ secrets.GHCR_TOKEN || secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
@@ -98,8 +98,21 @@ jobs:
 
             # Only stop old container if migrations succeeded
             echo "✅ Migrations successful, deploying new container..."
-            docker stop aihn-backend || true
-            docker rm aihn-backend || true
+            if docker container inspect aihn-backend >/dev/null 2>&1; then
+              docker stop aihn-backend
+              storage_mount=\$(docker inspect --format '{{range .Mounts}}{{if eq .Destination "/app/storage"}}{{.Source}}{{end}}{{end}}' aihn-backend)
+              if [ "\$storage_mount" != "\$(pwd -P)/storage" ]; then
+                # Recover uploads from older containers before removing them.
+                if ! docker cp aihn-backend:/app/storage/. ./storage; then
+                  docker start aihn-backend
+                  exit 1
+                fi
+              fi
+              chown -R 1001:1001 storage
+              docker rm aihn-backend
+            else
+              chown 1001:1001 storage
+            fi
 
             # Run new container with environment variables
             docker run -d \
@@ -109,6 +122,7 @@ jobs:
               --dns 8.8.8.8 \
               --dns 1.1.1.1 \
               -v ${{ vars.APP_DIR }}/public/exports:/app/public/exports \
+              -v ${{ vars.APP_DIR }}/storage:/app/storage \
               -e "DATABASE_URL=${{ secrets.DATABASE_URL }}" \
               -e "PORT=${{ vars.PORT }}" \
               -e "API_VERSION=${{ vars.API_VERSION }}" \
