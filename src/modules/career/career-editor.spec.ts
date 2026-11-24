@@ -39,3 +39,30 @@ describe('career publishing rules', () => {
     ).rejects.toThrow('bị trùng');
   });
 });
+
+it('allows saving skills while retaining an existing hidden career target', async () => {
+  const saved = { targetCareerId: '15-1252.00' };
+  const updateMany = jest.fn(async () => ({ count: 1 }));
+  const repository = new CareerRepository({
+    $transaction: async (run) =>
+      run({
+        career: { findFirst: async () => null },
+        careerProfile: {
+          findUnique: async () => saved,
+          updateMany,
+          findUniqueOrThrow: async () => saved,
+        },
+      }),
+  } as any);
+  const input = {
+    revision: 2,
+    targetCareerId: saved.targetCareerId,
+    skills: [],
+    interests: null,
+  };
+  await expect(repository.saveProfile(1, input)).resolves.toBe(saved);
+  await expect(
+    repository.saveProfile(1, { ...input, targetCareerId: '15-1252.01' }),
+  ).rejects.toMatchObject({ status: 404 });
+  expect(updateMany).toHaveBeenCalledTimes(1);
+});

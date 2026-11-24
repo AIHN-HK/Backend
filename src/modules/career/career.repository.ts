@@ -190,8 +190,14 @@ export class CareerRepository {
             where: { id: input.targetCareerId, active: true },
           })
         : null;
-      if (input.targetCareerId && !target)
-        throw new NotFoundException('Career target unavailable');
+      if (input.targetCareerId && !target) {
+        const saved = await tx.careerProfile.findUnique({
+          where: { userId },
+          select: { targetCareerId: true },
+        });
+        if (saved?.targetCareerId !== input.targetCareerId)
+          throw new NotFoundException('Career target unavailable');
+      }
       const data = {
         skills: input.skills as unknown as Prisma.InputJsonValue,
         interests: input.interests ? { ...input.interests } : Prisma.DbNull,
