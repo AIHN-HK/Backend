@@ -95,6 +95,7 @@ export async function seedDemoData(
       }
       const owner = users.find((user) => user.role === 'USER')!;
       const questions = await tx.question.findMany({
+        where: { retiredAt: null },
         orderBy: { id: 'asc' },
         select: { id: true, content: true, type: true, dimension: true },
       });

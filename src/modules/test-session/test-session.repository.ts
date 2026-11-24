@@ -15,6 +15,7 @@ export class SessionRepository {
       return await this.prisma.$transaction(
         async (tx) => {
           const questions = await tx.question.findMany({
+            where: { retiredAt: null },
             orderBy: { id: 'asc' },
             select: { id: true, content: true, type: true, dimension: true },
           });

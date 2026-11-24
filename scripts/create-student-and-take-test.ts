@@ -157,6 +157,7 @@ async function main() {
     // 4. Lấy toàn bộ câu hỏi (108 câu)
     console.log('4. Tải danh sách 108 câu hỏi trắc nghiệm RIASEC...');
     const questions = await prisma.question.findMany({
+      where: { retiredAt: null },
       orderBy: { id: 'asc' },
     });
 

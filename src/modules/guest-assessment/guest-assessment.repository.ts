@@ -26,6 +26,7 @@ export class GuestAssessmentRepository {
     return this.prisma.$transaction(
       [
         this.prisma.question.findMany({
+          where: { retiredAt: null },
           select: selection,
           orderBy: { id: 'asc' },
         }),

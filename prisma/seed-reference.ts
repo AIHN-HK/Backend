@@ -72,7 +72,7 @@ export async function seedReferenceData(db: PrismaClient) {
       if (missing.length) await tx.question.createMany({ data: missing });
       return {
         questionsAdded: missing.length,
-        questions: await tx.question.count(),
+        questions: await tx.question.count({ where: { retiredAt: null } }),
         topCodes: await tx.topCode.count(),
         hollandCases: await tx.hollandCase.count(),
         priorities: await tx.priority.count(),

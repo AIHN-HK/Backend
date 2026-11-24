@@ -275,15 +275,16 @@ describe('question bank integrity', () => {
     await expect(repo.update(1, { content: 'New' })).rejects.toMatchObject({
       status: 409,
     });
-    await expect(repo.remove(1)).rejects.toMatchObject({ status: 409 });
     expect(writes).toBe(0);
+    await repo.remove(1);
+    expect(writes).toBe(1);
   });
-  it('allows adding and editing unused questions during an unfinished attempt', async () => {
+  it('allows adding, editing and retiring questions during an unfinished attempt', async () => {
     unfinished = 1;
     await repo.create({ content: 'New', type: 'R' });
     await repo.update(1, { content: 'New' });
-    await expect(repo.remove(1)).rejects.toMatchObject({ status: 409 });
-    expect(writes).toBe(2);
+    await repo.remove(1);
+    expect(writes).toBe(3);
   });
   it('allows editing unused questions outside active attempts', async () => {
     await repo.update(1, { content: 'New' });

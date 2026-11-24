@@ -61,6 +61,7 @@ model Question {
   createdAt DateTime           @default(now())
   dimension QuestionDimension?
   answers   Answer[]
+  retiredAt DateTime?
 }
 
 model Attempt {

@@ -21,16 +21,8 @@ export class QuestionRepository {
     try {
       return await this.prisma.$transaction(
         async (tx) => {
-          // Answers still reference the question row, so removal must respect open attempts.
           if (
-            action === 'deleted' &&
-            (await tx.attempt.count({ where: { finishAt: null } }))
-          ) {
-            throw new ConflictException(
-              'Có bài test đang làm. Chưa thể thay đổi ngân hàng câu hỏi.',
-            );
-          }
-          if (
+            action === 'updated' &&
             questionId !== null &&
             (await tx.answer.count({ where: { questionId } }))
           ) {
@@ -83,7 +75,7 @@ export class QuestionRepository {
       id,
       (tx) =>
         tx.question.update({
-          where: { id },
+          where: { id, retiredAt: null },
           data,
         }),
       actorId,
@@ -91,15 +83,16 @@ export class QuestionRepository {
   }
   async findByid(id: number) {
     return this.prisma.question.findUnique({
-      where: { id },
+      where: { id, retiredAt: null },
     });
   }
   async remove(id: number, actorId?: number) {
     return this.mutate(
       id,
       (tx) =>
-        tx.question.delete({
-          where: { id },
+        tx.question.update({
+          where: { id, retiredAt: null },
+          data: { retiredAt: new Date() },
         }),
       actorId,
       'deleted',
@@ -108,6 +101,7 @@ export class QuestionRepository {
 
   async getALL() {
     const question = await this.prisma.question.findMany({
+      where: { retiredAt: null },
       orderBy: { id: 'asc' },
     });
     return question.reduce(
@@ -131,6 +125,6 @@ export class QuestionRepository {
     );
   }
   async countQuestions() {
-    return this.prisma.question.count();
+    return this.prisma.question.count({ where: { retiredAt: null } });
   }
 }

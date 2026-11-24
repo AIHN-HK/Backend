@@ -38,7 +38,7 @@ export class AdminRepository {
         this.prisma.user.count({ where: { role: 'USER' } }),
         this.prisma.attempt.count({ where: completed }),
         this.prisma.chatSession.count({ where: { user: { role: 'USER' } } }),
-        this.prisma.question.count(),
+        this.prisma.question.count({ where: { retiredAt: null } }),
         this.prisma.attempt.findMany({
           where: completed,
           take: 5,
@@ -119,6 +119,7 @@ export class AdminRepository {
   async questions() {
     const [items, activeAttempts] = await Promise.all([
       this.prisma.question.findMany({
+        where: { retiredAt: null },
         orderBy: { id: 'asc' },
         select: {
           id: true,
