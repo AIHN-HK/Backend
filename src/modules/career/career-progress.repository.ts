@@ -106,17 +106,25 @@ export class CareerProgressRepository {
         );
         return {
           ...t,
-          ...(old
-            ? { id: old.id, done: old.done, evidence: old.evidence }
-            : {}),
+          id: old?.id,
+          done: old?.title === t.title && old.phase === t.phase && old.done,
+          evidence: old?.evidence ?? '',
         };
       });
       for (const old of retained)
         if (!next.some((t) => t.id === old.id))
           next.push({ ...old, position: next.length });
+      const firstIncomplete = next.reduce(
+        (phase, task) => (task.done ? phase : Math.min(phase, task.phase)),
+        Infinity,
+      );
       await tx.goalTask.deleteMany({ where: { goalId } });
       await tx.goalTask.createMany({
-        data: next.map(({ ...t }) => ({ ...t, goalId })),
+        data: next.map((task) => ({
+          ...task,
+          done: task.done && task.phase <= firstIncomplete,
+          goalId,
+        })),
       });
       return tx.careerGoal.findUniqueOrThrow({
         where: { id: goalId },
