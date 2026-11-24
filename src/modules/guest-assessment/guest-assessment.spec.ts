@@ -57,6 +57,21 @@ describe('guest assessment signed preview', () => {
     expect(repository.claim.mock.calls[0][0].answers).toEqual(answers);
     expect(repository.claim.mock.calls[0][2]).toBe(71);
   });
+  it('rejects a bank whose catalog fits but whose completed receipt would be too large', async () => {
+    const { service, repository } = setup();
+    repository.catalog.mockResolvedValueOnce([
+      Array.from({ length: 108 }, (_, index) => ({
+        id: index + 1,
+        type: 'R',
+        dimension: 'INTEREST',
+        content: 'x'.repeat(435),
+      })),
+      priorities,
+    ]);
+    await expect(service.catalog()).rejects.toThrow(
+      'Question bank is too large',
+    );
+  });
   it('matches the existing Boolean scoring and freezes tie priorities for the guest session', async () => {
     const { service } = setup();
     const catalog = await service.catalog();

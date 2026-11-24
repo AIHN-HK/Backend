@@ -96,6 +96,16 @@ export class GuestAssessmentService {
       questions: questions as GuestCatalog['questions'],
       priorities: priorities as GuestCatalog['priorities'],
     };
+    // Reserve room for the largest answer payload before starting the test.
+    this.sign({
+      ...payload,
+      kind: 'receipt',
+      answers: payload.questions.map(({ id }) => ({
+        questionId: id,
+        check: false,
+      })),
+      completedAt: new Date().toISOString(),
+    });
     return {
       id: payload.id,
       expiresAt: payload.expiresAt,
