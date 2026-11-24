@@ -1,3 +1,4 @@
+import { AttemptRepository } from '../attempt';
 import { TestSessionService } from './test-session.service';
 
 describe('authoritative history pagination', () => {
@@ -40,4 +41,20 @@ describe('authoritative history pagination', () => {
     );
     expect(read).not.toHaveBeenCalled();
   });
+});
+
+it('orders completed attempts and the next-page boundary by finish time', async () => {
+  const findMany = jest.fn(async () => []);
+  const repository = new AttemptRepository({ attempt: { findMany } } as any);
+  const finishAt = new Date('2026-11-24T09:00:00Z');
+  await repository.getAttemptHistory(9, 5, finishAt, 2);
+  expect(findMany).toHaveBeenCalledWith(
+    expect.objectContaining({
+      orderBy: [{ finishAt: 'desc' }, { id: 'desc' }],
+      where: expect.objectContaining({
+        userId: 9,
+        OR: [{ finishAt: { lt: finishAt } }, { finishAt, id: { lt: 2 } }],
+      }),
+    }),
+  );
 });

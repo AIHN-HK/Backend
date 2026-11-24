@@ -152,7 +152,7 @@ export class TestSessionService {
           hasNext,
           nextCursor: hasNext
             ? {
-                cursorCreatedAt: lastItem.createdAt.toISOString(),
+                cursorCreatedAt: lastItem.finishAt.toISOString(),
                 cursorId: lastItem.id,
               }
             : null,

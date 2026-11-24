@@ -47,6 +47,7 @@ export class TestSessionController {
   })
   @ApiQuery({
     name: 'cursorCreatedAt',
+    description: 'Completion timestamp returned by the previous page',
     required: false,
     type: String,
     example: '2026-02-05T12:30:00.000Z',

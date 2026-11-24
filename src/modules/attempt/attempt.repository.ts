@@ -51,7 +51,7 @@ export class AttemptRepository {
   async getAttemptHistory(
     userId: number,
     limit: number,
-    cursorCreatedAt?: Date,
+    cursorFinishedAt?: Date,
     cursorId?: number,
   ) {
     return this.prismaService.attempt.findMany({
@@ -59,18 +59,18 @@ export class AttemptRepository {
         userId,
         finishAt: { not: null },
         result: { isNot: null },
-        ...(cursorCreatedAt &&
+        ...(cursorFinishedAt &&
           cursorId && {
             OR: [
-              { createdAt: { lt: cursorCreatedAt } },
+              { finishAt: { lt: cursorFinishedAt } },
               {
-                createdAt: cursorCreatedAt,
+                finishAt: cursorFinishedAt,
                 id: { lt: cursorId },
               },
             ],
           }),
       },
-      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      orderBy: [{ finishAt: 'desc' }, { id: 'desc' }],
       take: limit + 1,
       select: {
         id: true,
