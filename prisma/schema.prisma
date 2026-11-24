@@ -66,6 +66,7 @@ model Question {
 model Attempt {
   id             Int           @id @default(autoincrement())
   totalQuestions Int
+  questionSet    Json?
   createdAt      DateTime      @default(now())
   finishAt       DateTime?
   userId         Int?

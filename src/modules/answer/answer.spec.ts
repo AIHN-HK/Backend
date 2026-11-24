@@ -15,14 +15,27 @@ describe('binary submission contract', () => {
     const service = new AnswerService(
       { submitAnswerTransaction: write } as any,
       {
-        findQuestionsByIdsDetailed: async () => [
-          { id: 1, type: 'R', content: 'R fixture', dimension: 'PERSONA' },
-          { id: 2, type: 'I', content: 'I fixture', dimension: 'INTEREST' },
-        ],
-      } as any,
-      {
         findByIdAndUser: async () =>
-          owner ? { totalQuestions: 2, finishAt: null } : null,
+          owner
+            ? {
+                totalQuestions: 2,
+                finishAt: null,
+                questionSet: [
+                  {
+                    id: 1,
+                    type: 'R',
+                    content: 'R fixture',
+                    dimension: 'PERSONA',
+                  },
+                  {
+                    id: 2,
+                    type: 'I',
+                    content: 'I fixture',
+                    dimension: 'INTEREST',
+                  },
+                ],
+              }
+            : null,
       } as any,
       new ScoreCalculatorService(),
       { getPriorities: async () => priorities } as any,

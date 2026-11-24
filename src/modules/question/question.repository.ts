@@ -21,7 +21,11 @@ export class QuestionRepository {
     try {
       return await this.prisma.$transaction(
         async (tx) => {
-          if (await tx.attempt.count({ where: { finishAt: null } })) {
+          // Answers still reference the question row, so removal must respect open attempts.
+          if (
+            action === 'deleted' &&
+            (await tx.attempt.count({ where: { finishAt: null } }))
+          ) {
             throw new ConflictException(
               'Có bài test đang làm. Chưa thể thay đổi ngân hàng câu hỏi.',
             );
@@ -118,18 +122,6 @@ export class QuestionRepository {
       {} as Record<string, Record<string, Question[]>>,
     );
   }
-  async findQuestionsByIdsDetailed(questionIds: number[]) {
-    return this.prisma.question.findMany({
-      where: { id: { in: questionIds } },
-      select: {
-        id: true,
-        type: true,
-        content: true,
-        dimension: true,
-      },
-    });
-  }
-
   async createManyQuestion(question: CreateQuestionDto[], actorId?: number) {
     return this.mutate(
       null,

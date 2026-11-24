@@ -14,10 +14,26 @@ export class SessionRepository {
     try {
       return await this.prisma.$transaction(
         async (tx) => {
-          const totalQuestions = await tx.question.count();
-          if (!totalQuestions)
+          const questions = await tx.question.findMany({
+            orderBy: { id: 'asc' },
+            select: { id: true, content: true, type: true, dimension: true },
+          });
+          if (!questions.length)
             throw new BadRequestException('Bộ đề chưa có câu hỏi.');
-          return tx.attempt.create({ data: { totalQuestions, userId: id } });
+          return tx.attempt.create({
+            data: {
+              totalQuestions: questions.length,
+              userId: id,
+              questionSet: questions,
+            },
+            select: {
+              id: true,
+              userId: true,
+              totalQuestions: true,
+              createdAt: true,
+              finishAt: true,
+            },
+          });
         },
         { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
       );

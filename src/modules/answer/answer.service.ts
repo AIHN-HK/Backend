@@ -4,10 +4,9 @@ import {
   ForbiddenException,
   Injectable,
 } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { Prisma, type Question } from '@prisma/client';
 import { SubmitAnswerDto, SubmitAnswerDtoV2 } from './dto/create_answer.dto';
 import { AnswerRepository } from './answer.repository';
-import { QuestionRepository } from '../question';
 import { AttemptRepository } from '../attempt';
 import { ScoreCalculatorService } from '../assessment';
 import { RiasecCode } from '../assessment';
@@ -18,7 +17,6 @@ import { AnswerSubmitLockService } from './answer-submit-lock.service';
 export class AnswerService {
   constructor(
     private readonly answerRepository: AnswerRepository,
-    private readonly questionRepository: QuestionRepository,
     private readonly attemptRepository: AttemptRepository,
     private readonly scoreCalculatorService: ScoreCalculatorService,
     private readonly priorityRepository: PriorityRepository,
@@ -85,14 +83,21 @@ export class AnswerService {
     if (dto.answers.some((answer) => typeof answer.check !== 'boolean')) {
       throw new BadRequestException('check must be a boolean');
     }
-    const questions =
-      await this.questionRepository.findQuestionsByIdsDetailed(ids);
-    if (questions.length !== ids.length)
+    if (
+      !Array.isArray(attempt.questionSet) ||
+      attempt.questionSet.length !== attempt.totalQuestions
+    )
+      throw new ConflictException('Không còn bộ câu hỏi của lần làm này.');
+    const questions = attempt.questionSet as Pick<
+      Question,
+      'id' | 'type' | 'content' | 'dimension'
+    >[];
+    const byId = new Map(questions.map((question) => [question.id, question]));
+    if (ids.some((id) => !byId.has(id)))
       throw new BadRequestException('Invalid question IDs');
     if (!dto.answers.some((answer) => answer.check)) {
       throw new BadRequestException('At least one answer must be checked');
     }
-    const byId = new Map(questions.map((question) => [question.id, question]));
     const { score } = this.scoreCalculatorService.calculateScores(
       dto.answers
         .filter((answer) => answer.check)

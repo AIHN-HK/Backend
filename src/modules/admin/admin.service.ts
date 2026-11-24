@@ -41,7 +41,7 @@ export class AdminService {
       items: items.map(({ _count, ...question }) => ({
         ...question,
         used: _count.answers > 0,
-        editable: !_count.answers && !activeAttempts,
+        editable: !_count.answers,
       })),
     };
   }

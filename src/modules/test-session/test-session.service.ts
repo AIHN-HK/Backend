@@ -1,7 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import { SessionRepository } from './test-session.repository';
 
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  NotFoundException,
+} from '@nestjs/common';
 import { AttemptRepository } from '../attempt';
 import { TopcodeRepository } from '../topcode';
 import { RiasecScore } from '../assessment';
@@ -22,6 +26,17 @@ export class TestSessionService {
 
   async createSession(id: number) {
     return this.sessionRepository.create(id);
+  }
+
+  async questions(id: number, userId: number) {
+    const attempt = await this.attemptRepository.findByIdAndUser(id, userId);
+    if (!attempt) throw new NotFoundException('Không tìm thấy lần làm bài.');
+    if (
+      !Array.isArray(attempt.questionSet) ||
+      attempt.questionSet.length !== attempt.totalQuestions
+    )
+      throw new ConflictException('Không còn bộ câu hỏi của lần làm này.');
+    return attempt.questionSet;
   }
 
   async deleteSession(id: number) {

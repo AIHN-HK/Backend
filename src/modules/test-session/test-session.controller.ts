@@ -26,6 +26,13 @@ export class TestSessionController {
   async create(@CurrentUser('id') id: number) {
     return await this.sessionService.createSession(id);
   }
+  @Get(':id/questions')
+  questions(
+    @Param('id', ParseIntPipe) id: number,
+    @CurrentUser('id') ownerId: number,
+  ) {
+    return this.sessionService.questions(id, ownerId);
+  }
   @ResponseMessage('Session deleted successfully')
   @Roles(UserRole.ADMIN)
   @Delete(':id')

@@ -211,7 +211,6 @@ describe('new grading after priority changes', () => {
       null,
       null,
       null,
-      null,
       { getPriorities: async () => current } as any,
       null,
     );
@@ -254,6 +253,7 @@ describe('question bank integrity', () => {
       findUnique: async () => ({ id: 1 }),
       create: async () => {
         writes++;
+        return { id: 2 };
       },
       update: async () => {
         writes++;
@@ -278,15 +278,12 @@ describe('question bank integrity', () => {
     await expect(repo.remove(1)).rejects.toMatchObject({ status: 409 });
     expect(writes).toBe(0);
   });
-  it('rejects adding or changing questions while any attempt is unfinished', async () => {
+  it('allows adding and editing unused questions during an unfinished attempt', async () => {
     unfinished = 1;
-    await expect(
-      repo.create({ content: 'New', type: 'R' }),
-    ).rejects.toMatchObject({ status: 409 });
-    await expect(repo.update(1, { content: 'New' })).rejects.toMatchObject({
-      status: 409,
-    });
-    expect(writes).toBe(0);
+    await repo.create({ content: 'New', type: 'R' });
+    await repo.update(1, { content: 'New' });
+    await expect(repo.remove(1)).rejects.toMatchObject({ status: 409 });
+    expect(writes).toBe(2);
   });
   it('allows editing unused questions outside active attempts', async () => {
     await repo.update(1, { content: 'New' });
@@ -295,9 +292,12 @@ describe('question bank integrity', () => {
 });
 
 describe('attempt creation uses the same serializable boundary as bank changes', () => {
-  it('counts current questions and creates the attempt in one transaction', async () => {
+  it('pins the current questions when creating a new attempt', async () => {
+    const questionSet = [
+      { id: 1, type: 'R', content: 'New', dimension: 'INTEREST' },
+    ];
     const tx: any = {
-      question: { count: async () => 15 },
+      question: { findMany: async () => questionSet },
       attempt: { create: async ({ data }: any) => ({ id: 7, ...data }) },
     };
     const db: any = {
@@ -310,8 +310,9 @@ describe('attempt creation uses the same serializable boundary as bank changes',
     const repo = new SessionRepository(db);
     expect(await (repo as any).create(1)).toEqual({
       id: 7,
-      totalQuestions: 15,
+      totalQuestions: 1,
       userId: 1,
+      questionSet,
     });
   });
 });

@@ -22,6 +22,7 @@ export class AttemptRepository {
         id: true,
         finishAt: true,
         totalQuestions: true,
+        questionSet: true,
       },
     });
   }
