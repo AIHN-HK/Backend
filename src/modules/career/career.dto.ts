@@ -11,6 +11,7 @@ import {
   IsString,
   IsDefined,
   IsUrl,
+  IsUUID,
   MinLength,
   Matches,
   Max,
@@ -134,6 +135,10 @@ export class CreateCareerInput {
   @ValidateNested({ each: true })
   @Type(() => CareerRequirementInput)
   skills: CareerRequirementInput[];
+}
+
+export class CreateCareerDraftInput extends CreateCareerInput {
+  @IsOptional() @IsUUID('4') draftId?: string;
 }
 
 export class UpdateCareerInput extends CreateCareerInput {

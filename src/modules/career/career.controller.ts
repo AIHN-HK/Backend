@@ -22,7 +22,7 @@ import {
   CreateGoalInput,
   UpdateGoalTaskInput,
   GoalRevisionInput,
-  CreateCareerInput,
+  CreateCareerDraftInput,
   UpdateCareerInput,
   PatchCareerInput,
 } from './career.dto';
@@ -81,9 +81,10 @@ export class AdminCareerController {
   }
   @Post() create(
     @CurrentUser('id') owner: number,
-    @Body() body: CreateCareerInput,
+    @Body() body: CreateCareerDraftInput,
   ) {
-    return this.service.createCareer(body, owner);
+    const { draftId, ...content } = body;
+    return this.service.createCareer(content, owner, draftId);
   }
   @Get(':id') detail(@Param('id') id: string) {
     return this.service.adminDetail(id);

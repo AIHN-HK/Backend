@@ -58,14 +58,18 @@ export class CareerRepository {
     if (count !== ids.length)
       throw new BadRequestException('Kỹ năng không tồn tại hoặc bị trùng.');
   }
-  createCareer(input: CreateCareerInput, actor: number) {
+  createCareer(
+    input: CreateCareerInput,
+    actor: number,
+    id: string = randomUUID(),
+  ) {
     return this.db.$transaction(async (tx) => {
       const { skills, ...content } = input;
       await this.checkSkills(tx, skills);
       const after = await tx.career.create({
         data: {
           ...content,
-          id: randomUUID(),
+          id,
           active: false,
           riasec: { ...content.riasec },
           skills: { create: skills },

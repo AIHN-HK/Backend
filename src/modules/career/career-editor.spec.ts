@@ -13,6 +13,26 @@ describe('career publishing rules', () => {
     riasec: { R: 1, I: 7, A: 2, S: 1, E: 2, C: 3 },
   };
   const service = new CareerService({} as CareerRepository);
+  it('uses the draft UUID supplied by the client to reconcile an interrupted creation', async () => {
+    const create = jest.fn(async () => ({
+      id: '9d80d6d9-c2ed-449d-88aa-a1c4bb03462d',
+    }));
+    const repository = new CareerRepository({
+      $transaction: async (run) =>
+        run({
+          skill: { count: async () => 0 },
+          career: { create },
+          adminAuditLog: { create: async () => ({}) },
+        }),
+    } as any);
+    const id = '9d80d6d9-c2ed-449d-88aa-a1c4bb03462d';
+    await repository.createCareer(input, 1, id);
+    expect(create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ id, active: false }),
+      }),
+    );
+  });
   it('rejects flat interest vectors before publication', async () => {
     await expect(
       service.updateCareer(

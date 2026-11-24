@@ -77,7 +77,11 @@ export function careerView<
 @Injectable()
 export class CareerService {
   constructor(private readonly repository: CareerRepository) {}
-  async createCareer(input: CreateCareerInput, actor: number) {
+  async createCareer(
+    input: CreateCareerInput,
+    actor: number,
+    draftId?: string,
+  ) {
     validateCareerSource(
       input.sourceKind,
       input.sourceUrl,
@@ -88,7 +92,10 @@ export class CareerService {
       input.skills.length
     )
       throw new BadRequestException('Kỹ năng bị trùng.');
-    return careerView(await this.repository.createCareer(input, actor), true);
+    return careerView(
+      await this.repository.createCareer(input, actor, draftId),
+      true,
+    );
   }
   async updateCareer(id: string, input: PatchCareerInput, actor: number) {
     if (input.active && input.riasec) validateCareerVector(input.riasec);
