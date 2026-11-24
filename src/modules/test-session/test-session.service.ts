@@ -39,6 +39,10 @@ export class TestSessionService {
     return attempt.questionSet;
   }
 
+  deleteDraft(id: number, userId: number) {
+    return this.sessionRepository.removeDraft(id, userId);
+  }
+
   async deleteSession(id: number) {
     try {
       await this.sessionRepository.remove(id);

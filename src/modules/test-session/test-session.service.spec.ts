@@ -1,3 +1,4 @@
+import { SessionRepository } from './test-session.repository';
 import { AttemptRepository } from '../attempt';
 import { TestSessionService } from './test-session.service';
 
@@ -57,4 +58,15 @@ it('orders completed attempts and the next-page boundary by finish time', async 
       }),
     }),
   );
+});
+
+it('deletes only the current owner’s unfinished draft, and accepts repeated requests', async () => {
+  const deleteMany = jest.fn(async () => ({ count: 0 }));
+  const repository = new SessionRepository({ attempt: { deleteMany } } as any);
+  await repository.removeDraft(3, 9);
+  await repository.removeDraft(3, 9);
+  expect(deleteMany).toHaveBeenCalledTimes(2);
+  expect(deleteMany).toHaveBeenCalledWith({
+    where: { id: 3, userId: 9, finishAt: null, result: null },
+  });
 });

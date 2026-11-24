@@ -53,6 +53,12 @@ export class SessionRepository {
     });
   }
 
+  async removeDraft(id: number, userId: number) {
+    await this.prisma.attempt.deleteMany({
+      where: { id, userId, finishAt: null, result: null },
+    });
+  }
+
   async remove(id: number) {
     return this.prisma.attempt.delete({
       where: { id },

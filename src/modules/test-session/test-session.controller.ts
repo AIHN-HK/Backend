@@ -7,6 +7,7 @@ import {
   Param,
   ParseIntPipe,
   Get,
+  HttpCode,
   Query,
 } from '@nestjs/common';
 import { TestSessionService } from './test-session.service';
@@ -32,6 +33,14 @@ export class TestSessionController {
     @CurrentUser('id') ownerId: number,
   ) {
     return this.sessionService.questions(id, ownerId);
+  }
+  @Delete(':id/draft')
+  @HttpCode(204)
+  async removeDraft(
+    @Param('id', ParseIntPipe) id: number,
+    @CurrentUser('id') ownerId: number,
+  ) {
+    await this.sessionService.deleteDraft(id, ownerId);
   }
   @ResponseMessage('Session deleted successfully')
   @Roles(UserRole.ADMIN)
