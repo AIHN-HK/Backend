@@ -248,15 +248,17 @@ describe('guest claim durable ownership and atomic snapshot', () => {
     ).rejects.toThrow();
     expect(create).toHaveBeenCalledTimes(1);
   });
-  it('keeps old guest answers out of a changed question bank and hides another owner claim', async () => {
+  it('preserves signed answers when a question is edited or deleted', async () => {
     const [receipt, outcome] = await proof();
-    const create = jest.fn();
+    const create = jest.fn<Promise<{ id: number }>, [any]>(async () => ({
+      id: 81,
+    }));
     const tx = {
       guestAssessmentClaim: { findUnique: async () => null },
       question: {
         findMany: async () => [
           { ...questions[0], content: 'Changed' },
-          questions[1],
+          { id: 3, content: 'Added later' },
         ],
       },
       attempt: { create },
@@ -265,10 +267,16 @@ describe('guest claim durable ownership and atomic snapshot', () => {
       ...tx,
       $transaction: async (fn) => fn(tx),
     } as any);
-    await expect(repository.claim(receipt, outcome, 71)).rejects.toThrow(
-      'The question bank changed.',
-    );
+    await expect(repository.claim(receipt, outcome, 71)).resolves.toEqual({
+      attemptId: 81,
+    });
+    const data = create.mock.calls[0][0].data;
+    expect(data.answers.create).toEqual([{ questionId: 1, answerValue: 0 }]);
+    expect(data.snapshots.create.snapshot.questions).toEqual([
+      { ...questions[0], answerValue: 0 },
+      { ...questions[1], answerValue: 1 },
+    ]);
     await expect(repository.lookup(receipt.id, 72)).rejects.toThrow();
-    expect(create).not.toHaveBeenCalled();
+    expect(create).toHaveBeenCalledTimes(1);
   });
 });

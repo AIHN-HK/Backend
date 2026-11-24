@@ -18,15 +18,6 @@ const selection = {
   type: true,
   dimension: true,
 } as const;
-const fingerprint = (
-  questions: {
-    id: number;
-    content: string;
-    type: string;
-    dimension: string | null;
-  }[],
-) => JSON.stringify([...questions].sort((a, b) => a.id - b.id));
-
 @Injectable()
 export class GuestAssessmentRepository {
   constructor(private readonly prisma: PrismaService) {}
@@ -88,16 +79,14 @@ export class GuestAssessmentRepository {
             where: { id: receipt.id },
           });
           if (existing) return confirmed(existing);
-          const current = await tx.question.findMany({
-            select: selection,
-            orderBy: { id: 'asc' },
-          });
-          if (fingerprint(current) !== fingerprint(receipt.questions))
-            throw new ConflictException({
-              code: 'QUESTION_BANK_CHANGED',
-              message:
-                'The question bank changed. Keep your guest result and explicitly take a new test.',
-            });
+          const existingIds = new Set(
+            (
+              await tx.question.findMany({
+                where: { id: { in: receipt.questions.map(({ id }) => id) } },
+                select: { id: true },
+              })
+            ).map(({ id }) => id),
+          );
           const result = {
             scoreR: outcome.scores.R,
             scoreI: outcome.scores.I,
@@ -116,10 +105,12 @@ export class GuestAssessmentRepository {
               totalQuestions: receipt.questions.length,
               finishAt: new Date(receipt.completedAt),
               answers: {
-                create: receipt.answers.map((answer) => ({
-                  questionId: answer.questionId,
-                  answerValue: answer.check ? 1 : 0,
-                })),
+                create: receipt.answers
+                  .filter(({ questionId }) => existingIds.has(questionId))
+                  .map((answer) => ({
+                    questionId: answer.questionId,
+                    answerValue: answer.check ? 1 : 0,
+                  })),
               },
               result: { create: result },
               snapshots: {
@@ -156,7 +147,7 @@ export class GuestAssessmentRepository {
         });
         if (winner) return confirmed(winner);
         throw new ConflictException(
-          'Import is being processed or the question bank changed. Check the saved result before retrying.',
+          'Import is being processed. Check the saved result before retrying.',
         );
       }
       throw error;
