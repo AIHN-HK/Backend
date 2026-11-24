@@ -123,7 +123,7 @@ export class ResultService {
     }
 
     const score = this.buildScores(result);
-    const ranked = rankScores(score);
+    const ranked = rankScores(score, result.topCode);
     const top3 = ranked.slice(0, 3).map((i) => i.type);
     const scores = score.reduce((acc, cur) => {
       acc[cur.type] = cur.score;

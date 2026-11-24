@@ -4,8 +4,14 @@ export type ScoreItem = {
   rank?: number;
 };
 
-export function rankScores(scores: ScoreItem[]): ScoreItem[] {
-  const sorted = [...scores].sort((a, b) => b.score - a.score);
+export function rankScores(scores: ScoreItem[], topCode = ''): ScoreItem[] {
+  const priority = (type: ScoreItem['type']) => {
+    const index = topCode.indexOf(type);
+    return index < 0 ? topCode.length : index;
+  };
+  const sorted = [...scores].sort(
+    (a, b) => b.score - a.score || priority(a.type) - priority(b.type),
+  );
 
   let currentRank = 0;
   let lastScore: number | null = null;

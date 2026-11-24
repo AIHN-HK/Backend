@@ -28,10 +28,7 @@ export function analyzeRiasec(
 
   const codes = topCode.split('') as RiasecCode[];
 
-  const top2 = (Object.entries(scores) as [RiasecCode, number][])
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, 2)
-    .map(([code]) => code);
+  const top2 = codes.slice(0, 2);
 
   const OPPOSITE_PAIR_MAP: Record<RiasecCode, string> = {
     R: 'R_S',

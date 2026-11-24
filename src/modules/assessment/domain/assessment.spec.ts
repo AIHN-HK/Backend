@@ -69,3 +69,24 @@ describe('assessment domain invariants', () => {
     ).toEqual({ type: 'NORMAL', codes: ['R', 'I', 'A'] });
   });
 });
+
+it('uses saved TopCode to break score ties in ranking and interpretation', () => {
+  const scores = { R: 8, I: 7, A: 0, S: 7, E: 0, C: 0 };
+  expect(analyzeRiasec('RSI', scores)).toEqual({
+    type: 'OPPOSITE',
+    condition: 'R_S',
+  });
+  const ranked = rankScores(
+    [
+      { type: 'R', score: 8 },
+      { type: 'I', score: 7 },
+      { type: 'S', score: 7 },
+    ],
+    'RSI',
+  );
+  expect(ranked.map(({ type, rank }) => [type, rank])).toEqual([
+    ['R', 1],
+    ['S', 2],
+    ['I', 2],
+  ]);
+});
