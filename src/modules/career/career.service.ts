@@ -1,4 +1,8 @@
-import { matchesLocalizedCareer } from './career-localization';
+import {
+  localizeSkill,
+  localizedSkillName,
+  matchesLocalizedCareer,
+} from './career-localization';
 import {
   BadRequestException,
   Injectable,
@@ -6,6 +10,7 @@ import {
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import {
+  careerInclude,
   CareerRepository,
   validateCareerSource,
   validateCareerVector,
@@ -62,15 +67,57 @@ export function scoringCareer(
   };
 }
 
-export function careerView<
-  T extends { id: string; revision: number; imageKey: string | null },
->({ imageKey, ...career }: T, admin = false) {
+export function careerView(
+  {
+    imageKey,
+    skills,
+    ...career
+  }: Prisma.CareerGetPayload<{ include: typeof careerInclude }>,
+  admin = false,
+) {
   const route = admin ? 'admin/career-data' : 'careers';
   return {
     ...career,
+    skills: skills.map((entry) => ({
+      ...entry,
+      skill: localizeSkill(entry.skill),
+    })),
     imageUrl: imageKey
       ? `/api/v1/${route}/${encodeURIComponent(career.id)}/image?v=${career.revision}`
       : null,
+  };
+}
+
+function localizedRun<T extends { items: Prisma.JsonValue }>(run: T) {
+  if (!Array.isArray(run.items)) return run;
+  return {
+    ...run,
+    items: run.items.map((item) => {
+      if (
+        !item ||
+        typeof item !== 'object' ||
+        Array.isArray(item) ||
+        !Array.isArray(item.gaps)
+      )
+        return item;
+      return {
+        ...item,
+        gaps: item.gaps.map((gap) => {
+          if (
+            !gap ||
+            typeof gap !== 'object' ||
+            Array.isArray(gap) ||
+            typeof gap.skillId !== 'string'
+          )
+            return gap;
+          const name =
+            typeof gap.name === 'string'
+              ? localizeSkill({ id: gap.skillId, name: gap.name }).name
+              : localizedSkillName(gap.skillId);
+          return name ? { ...gap, name } : gap;
+        }),
+      };
+    }),
   };
 }
 
@@ -146,8 +193,8 @@ export class CareerService {
       limit: query.limit,
     };
   }
-  skills() {
-    return this.repository.skills();
+  async skills() {
+    return (await this.repository.skills()).map(localizeSkill);
   }
   async detail(id: string) {
     const row = await this.repository.career(id);
@@ -204,7 +251,7 @@ export class CareerService {
       data,
       careers.map(scoringCareer),
     );
-    return this.repository.createRun({
+    const run = await this.repository.createRun({
       userId,
       attemptId,
       algorithmVersion,
@@ -221,13 +268,15 @@ export class CareerService {
       } as unknown as Prisma.InputJsonValue,
       items: items as unknown as Prisma.InputJsonValue,
     });
+    return localizedRun(run);
   }
-  latest(userId: number) {
-    return this.repository.latestRun(userId);
+  async latest(userId: number) {
+    const run = await this.repository.latestRun(userId);
+    return run ? localizedRun(run) : run;
   }
   async run(userId: number, id: string) {
     const run = await this.repository.run(userId, id);
     if (!run) throw new NotFoundException('Recommendation not found');
-    return run;
+    return localizedRun(run);
   }
 }

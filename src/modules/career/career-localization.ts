@@ -1,8 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-// Vietnamese summaries adapted from the original O*NET occupation descriptions.
-// The source dataset and the administrator's editable fields remain authoritative.
 const translations: Record<
   string,
   readonly [title: string, description: string]
@@ -105,6 +103,44 @@ const translations: Record<
   ],
 };
 
+const skillNames: Readonly<Record<string, string>> = {
+  '2.A.1.a': 'Đọc hiểu',
+  '2.A.1.b': 'Lắng nghe chủ động',
+  '2.A.1.c': 'Viết',
+  '2.A.1.d': 'Giao tiếp bằng lời',
+  '2.A.1.e': 'Toán học',
+  '2.A.1.f': 'Khoa học',
+  '2.A.2.a': 'Tư duy phản biện',
+  '2.A.2.b': 'Học tập chủ động',
+  '2.A.2.c': 'Phương pháp học tập',
+  '2.A.2.d': 'Theo dõi và đánh giá',
+  '2.B.1.a': 'Thấu hiểu phản ứng xã hội',
+  '2.B.1.b': 'Phối hợp',
+  '2.B.1.c': 'Thuyết phục',
+  '2.B.1.d': 'Đàm phán',
+  '2.B.1.e': 'Hướng dẫn',
+  '2.B.1.f': 'Định hướng phục vụ',
+  '2.B.2.i': 'Giải quyết vấn đề phức tạp',
+  '2.B.3.a': 'Phân tích yêu cầu vận hành',
+  '2.B.3.b': 'Thiết kế công nghệ',
+  '2.B.3.c': 'Lựa chọn thiết bị',
+  '2.B.3.d': 'Lắp đặt',
+  '2.B.3.e': 'Lập trình',
+  '2.B.3.g': 'Giám sát vận hành',
+  '2.B.3.h': 'Vận hành và điều khiển',
+  '2.B.3.j': 'Bảo trì thiết bị',
+  '2.B.3.k': 'Chẩn đoán sự cố',
+  '2.B.3.l': 'Sửa chữa',
+  '2.B.3.m': 'Phân tích kiểm soát chất lượng',
+  '2.B.4.e': 'Đánh giá và ra quyết định',
+  '2.B.4.g': 'Phân tích hệ thống',
+  '2.B.4.h': 'Đánh giá hệ thống',
+  '2.B.5.a': 'Quản lý thời gian',
+  '2.B.5.b': 'Quản lý nguồn lực tài chính',
+  '2.B.5.c': 'Quản lý nguồn lực vật chất',
+  '2.B.5.d': 'Quản lý nhân sự',
+};
+
 type SourceCareer = {
   id: string;
   title: string;
@@ -117,8 +153,42 @@ const dataset = JSON.parse(
   readFileSync(resolve('data/career-dataset.json'), 'utf8'),
 ) as {
   careers: (SourceCareer & { sourceUrl: string })[];
+  skills: SkillName[];
 };
 const originals = new Map(dataset.careers.map((career) => [career.id, career]));
+type SkillName = { id: string; name: string };
+const sourceSkills = new Map(dataset.skills.map(({ id, name }) => [id, name]));
+
+export function localizedSkillName(id: string) {
+  return sourceSkills.has(id) ? skillNames[id] : undefined;
+}
+
+export function localizeSkill<T extends SkillName>(skill: T) {
+  const name = localizedSkillName(skill.id);
+  return name && sourceSkills.get(skill.id) === skill.name
+    ? { ...skill, name }
+    : skill;
+}
+
+export function localizeRoadmapTask(task: {
+  title: string;
+  skillId: string;
+  kind: string;
+}) {
+  const { title, skillId, kind } = task;
+  const source = sourceSkills.get(skillId);
+  const translated = localizedSkillName(skillId);
+  if (source && translated) {
+    const prefix =
+      kind === 'assess' ? 'Tự đánh giá ' : kind === 'practice' ? 'Luyện ' : '';
+    const suffix = kind === 'assess' ? ' (0–5)' : ':';
+    if (prefix && title.startsWith(prefix + source + suffix))
+      return prefix + translated + title.slice(prefix.length + source.length);
+  }
+  return kind === 'review'
+    ? title.replace('cập nhật skills và', 'cập nhật kỹ năng và')
+    : title;
+}
 
 function originalFor(career: SourceCareer) {
   const original = originals.get(career.id);

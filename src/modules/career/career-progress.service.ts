@@ -5,6 +5,21 @@ import { CareerProgressRepository } from './career-progress.repository';
 import { profileData, scoringCareer } from './career.service';
 import { codes, normalizeSnapshot, skillGaps, Vector } from './domain/scoring';
 import { planRoadmap } from './domain/roadmap';
+import { localizeRoadmapTask, localizeSkill } from './career-localization';
+
+function localizedGoal<
+  T extends {
+    tasks: { title: string; skillId: string; kind: string }[];
+  },
+>(goal: T) {
+  return {
+    ...goal,
+    tasks: goal.tasks.map((task) => ({
+      ...task,
+      title: localizeRoadmapTask(task),
+    })),
+  };
+}
 
 @Injectable()
 export class CareerProgressService {
@@ -25,7 +40,9 @@ export class CareerProgressService {
       sourceUrl: row.sourceUrl,
       gaps: skillGaps(row.skills, profileData(profile)).map((g) => ({
         ...g,
-        name: row.skills.find((s) => s.skillId === g.skillId)!.skill.name,
+        name: localizeSkill(
+          row.skills.find((s) => s.skillId === g.skillId)!.skill,
+        ).name,
       })),
     };
   }
@@ -55,18 +72,19 @@ export class CareerProgressService {
   }
   async create(userId: number, careerId: string) {
     const p = await this.prepare(userId, careerId);
-    return this.repository.create(
+    const goal = await this.repository.create(
       userId,
       careerId,
       p.title,
       p.evidence,
       p.tasks,
     );
+    return localizedGoal(goal);
   }
-  goals(userId: number) {
-    return this.repository.goals(userId);
+  async goals(userId: number) {
+    return (await this.repository.goals(userId)).map(localizedGoal);
   }
-  update(
+  async update(
     userId: number,
     goalId: string,
     taskId: string,
@@ -74,7 +92,7 @@ export class CareerProgressService {
     done: boolean,
     evidence: string,
   ) {
-    return this.repository.update(
+    const goal = await this.repository.update(
       userId,
       goalId,
       taskId,
@@ -82,24 +100,26 @@ export class CareerProgressService {
       done,
       evidence,
     );
+    return localizedGoal(goal);
   }
   async regenerate(userId: number, goalId: string, revision: number) {
     const goal = await this.repository.goalCareer(userId, goalId);
     if (!goal) throw new NotFoundException('Goal not found');
     const p = await this.prepare(userId, goal.careerId);
-    return this.repository.regenerate(
+    const updated = await this.repository.regenerate(
       userId,
       goalId,
       revision,
       p.evidence,
       p.tasks,
     );
+    return localizedGoal(updated);
   }
   async analytics(userId: number) {
     const [attempts, counts, goals] = await Promise.all([
       this.repository.timeline(userId),
       this.repository.counts(userId),
-      this.repository.goals(userId),
+      this.goals(userId),
     ]);
     const timeline = attempts.map((a) => {
       const r = a.result!;

@@ -83,6 +83,32 @@ describe('career journey against migrated PostgreSQL, Redis, Bull and local AI p
     }
     await fixture?.stop();
   });
+  it('returns Vietnamese skill names for the CEO career and skill picker', async () => {
+    const detail = await request(fixture.origin)
+      .get('/api/v1/careers/11-1011.00')
+      .expect(200);
+    expect(detail.body.data.skills.map(({ skill }) => skill.name)).toEqual(
+      expect.arrayContaining([
+        'Giao tiếp bằng lời',
+        'Tư duy phản biện',
+        'Phối hợp',
+        'Giải quyết vấn đề phức tạp',
+        'Đánh giá và ra quyết định',
+        'Đánh giá hệ thống',
+      ]),
+    );
+    const skills = await request(fixture.origin)
+      .get('/api/v1/careers/skills')
+      .expect(200);
+    expect(skills.body.data).toHaveLength(35);
+    expect(skills.body.data).toContainEqual({
+      id: '2.B.3.e',
+      name: 'Lập trình',
+    });
+    expect(
+      await fixture.prisma.skill.findUnique({ where: { id: '2.B.3.e' } }),
+    ).toMatchObject({ name: 'Programming' });
+  });
   it('registers with hashed one-use OTP and logs in through the public auth contract', async () => {
     const email = 'journey@example.test',
       code = '234567';

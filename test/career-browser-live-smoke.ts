@@ -286,7 +286,7 @@ async function main() {
       .getByRole('link', { name: 'Chọn làm mục tiêu', exact: true })
       .click();
     await expect(page.getByLabel('Mã nghề mục tiêu')).toHaveValue(created.id);
-    await page.getByLabel('Mức Programming').selectOption('0');
+    await page.getByLabel('Mức Lập trình').selectOption('0');
     await page.getByRole('button', { name: 'Lưu kỹ năng và mục tiêu' }).click();
     await expect
       .poll(

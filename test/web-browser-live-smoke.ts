@@ -349,7 +349,7 @@ async function main() {
       .getByRole('link', { name: 'Chọn làm mục tiêu trong hồ sơ' })
       .click();
     await expect(page.getByLabel('Mã nghề mục tiêu')).toHaveValue('15-1252.00');
-    await page.getByLabel('Mức Programming').selectOption('0');
+    await page.getByLabel('Mức Lập trình').selectOption('0');
     await page
       .getByRole('button', { name: 'Lưu hồ sơ định hướng', exact: true })
       .click();

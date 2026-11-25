@@ -1,11 +1,13 @@
 import { readCareerDataset } from '../../../scripts/import-career-data';
 import {
   localizeCareer,
+  localizeRoadmapTask,
+  localizeSkill,
   localizedCareerFilters,
   matchesLocalizedCareer,
 } from './career-localization';
 
-const { careers } = readCareerDataset();
+const { careers, skills } = readCareerDataset();
 
 it('localizes the first page without changing source records and keeps original text for reference', () => {
   for (const source of careers.slice(0, 12)) {
@@ -48,4 +50,20 @@ it('labels original English and keeps administrator content intact', () => {
   };
   expect(localizeCareer(edited)).toBe(edited);
   expect(matchesLocalizedCareer(edited, 'giám đốc')).toBe(false);
+});
+
+it('localizes skill names in the catalog and saved roadmap tasks', () => {
+  expect(
+    skills.every((skill) => localizeSkill(skill).name !== skill.name),
+  ).toBe(true);
+  expect(
+    localizeSkill({ id: '2.B.3.e', name: 'Kỹ thuật lập trình' }).name,
+  ).toBe('Kỹ thuật lập trình');
+  expect(
+    localizeRoadmapTask({
+      title: 'Luyện Programming: mức tự đánh giá 2.0',
+      skillId: '2.B.3.e',
+      kind: 'practice',
+    }),
+  ).toBe('Luyện Lập trình: mức tự đánh giá 2.0');
 });
