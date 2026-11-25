@@ -101,6 +101,82 @@ const translations: Record<
     'Điều dưỡng viên',
     'Đánh giá nhu cầu sức khỏe, lập kế hoạch và thực hiện chăm sóc người bệnh. Theo dõi hồ sơ, hướng dẫn người bệnh duy trì sức khỏe và phòng bệnh.',
   ],
+  '11-9021.00': [
+    'Quản lý thi công xây dựng',
+    'Lập kế hoạch, chỉ đạo và điều phối việc xây dựng, bảo trì công trình và hệ thống, thường thông qua đội ngũ giám sát. Tham gia xây dựng phương án dự án và quản lý tổ chức thi công, tiến độ, ngân sách và triển khai. Công việc có thể chuyên về một hạng mục như mộc xây dựng hoặc lắp đặt đường ống.',
+  ],
+  '11-9131.00': [
+    'Trưởng bưu cục và giám sát dịch vụ bưu chính',
+    'Lập kế hoạch và điều phối việc vận hành, hành chính và hỗ trợ tại bưu cục. Có thể phụ trách phân công, theo dõi công việc của nhân viên bưu chính tại cơ sở được giao.',
+  ],
+  '13-1081.00': [
+    'Chuyên viên logistics',
+    'Phân tích và điều phối hoạt động logistics của tổ chức trong suốt vòng đời sản phẩm. Công việc gồm tiếp nhận, phân phối, phân bổ nội bộ, giao hàng và xử lý nguồn lực khi kết thúc sử dụng.',
+  ],
+  '13-1131.00': [
+    'Chuyên viên gây quỹ',
+    'Tổ chức hoạt động gây quỹ và vận động đóng góp tiền hoặc hiện vật cho tổ chức. Có thể thiết kế tài liệu giới thiệu và giúp cộng đồng hiểu rõ hoạt động, mục tiêu và nhu cầu tài chính của tổ chức.',
+  ],
+  '15-1251.00': [
+    'Lập trình viên máy tính',
+    'Viết, chỉnh sửa và kiểm thử mã để ứng dụng máy tính hoạt động theo yêu cầu do nhóm phát triển hoặc bên liên quan đưa ra. Có thể viết chương trình để lưu trữ, tìm và truy xuất tài liệu hoặc dữ liệu.',
+  ],
+  '17-1022.00': [
+    'Chuyên viên trắc địa',
+    'Đo đạc chính xác và xác định ranh giới thửa đất. Cung cấp dữ liệu về vị trí, hình dạng, địa hình, độ cao, kích thước hoặc trọng lực phục vụ lập bản đồ, kỹ thuật, khai khoáng, đánh giá đất và xây dựng.',
+  ],
+  '17-2021.00': [
+    'Kỹ sư nông nghiệp',
+    'Vận dụng kỹ thuật và sinh học để giải quyết các vấn đề trong nông nghiệp. Công việc có thể liên quan đến máy móc, nguồn năng lượng, điện, công trình nông nghiệp, bảo vệ đất và nước hoặc chế biến nông sản.',
+  ],
+  '19-1012.00': [
+    'Chuyên gia khoa học và công nghệ thực phẩm',
+    'Ứng dụng hóa học, vi sinh và kỹ thuật để nghiên cứu cách chế biến và nguyên nhân thực phẩm hư hỏng. Phân tích thành phần, tìm nguồn thực phẩm mới và phát triển phương pháp chế biến, đóng gói, bảo quản và phân phối để thực phẩm an toàn, ngon và có lợi cho sức khỏe.',
+  ],
+  '19-1021.00': [
+    'Nhà hóa sinh và lý sinh',
+    'Nghiên cứu thành phần hóa học và các nguyên lý vật lý trong tế bào, sinh vật sống. Có thể tìm hiểu phản ứng liên quan đến trao đổi chất, sinh sản, tăng trưởng và di truyền, hoặc đánh giá tác động của thực phẩm, thuốc, huyết thanh và hormone lên mô và quá trình sống.',
+  ],
+  '19-1042.00': [
+    'Nhà nghiên cứu y học',
+    'Nghiên cứu bệnh ở người và cách cải thiện sức khỏe. Công việc có thể gồm nghiên cứu lâm sàng, nghiên cứu và phát triển hoặc các hoạt động liên quan. O*NET phân loại nhà dịch tễ học thành một nhóm riêng.',
+  ],
+  '19-3091.00': [
+    'Nhà nhân học và khảo cổ học',
+    'Nghiên cứu nguồn gốc, sự phát triển và hành vi của con người. Có thể tìm hiểu lối sống, ngôn ngữ và đặc điểm thể chất của các cộng đồng, hoặc khai quật, phân tích hiện vật như công cụ và đồ gốm để hiểu lịch sử, phong tục và đời sống trước đây.',
+  ],
+  '21-1092.00': [
+    'Cán bộ giám sát thi hành án và chuyên viên hỗ trợ tái hòa nhập',
+    'Cung cấp dịch vụ xã hội để hỗ trợ người đang bị giam giữ, chấp hành án dưới sự giám sát hoặc được tha tù có điều kiện. Có thể đề xuất kế hoạch phục hồi, biện pháp hỗ trợ, điều kiện tha tù cùng các yêu cầu học tập và việc làm.',
+  ],
+  '21-1094.00': [
+    'Nhân viên y tế cộng đồng',
+    'Hỗ trợ người dân xây dựng thói quen có lợi cho sức khỏe và kết nối với cơ sở y tế hoặc dịch vụ xã hội. Triển khai chương trình nâng cao sức khỏe, có thể tham gia đo huyết áp, sàng lọc tăng nhãn áp hoặc thính lực và thu thập dữ liệu về nhu cầu của cộng đồng.',
+  ],
+  '25-4012.00': [
+    'Chuyên viên phụ trách bộ sưu tập',
+    'Quản lý tác phẩm nghệ thuật, hiện vật lịch sử, đồ sưu tầm hoặc mẫu vật khoa học tại bảo tàng và các tổ chức tương tự. Có thể phụ trách hoạt động giáo dục, nghiên cứu hoặc phục vụ công chúng của đơn vị.',
+  ],
+  '25-4022.00': [
+    'Thủ thư và chuyên viên quản lý bộ sưu tập tư liệu',
+    'Quản lý thư viện hoặc bộ sưu tập tại trường học, bảo tàng hoặc doanh nghiệp. Công việc có thể gồm bổ sung, lập danh mục, quản lý việc mượn trả và hướng dẫn người đọc tra cứu sách, tạp chí, bản ghi, phim hoặc cơ sở dữ liệu.',
+  ],
+  '25-9042.00': [
+    'Trợ giảng mầm non và phổ thông',
+    'Hỗ trợ giáo viên mầm non, tiểu học hoặc trung học trong hoạt động giảng dạy. Giáo viên chịu trách nhiệm chính về thiết kế và triển khai chương trình. O*NET có mã riêng cho trợ giảng giáo dục đặc biệt.',
+  ],
+  '27-2031.00': [
+    'Vũ công',
+    'Biểu diễn các điệu múa trên sân khấu, trong chương trình phát sóng hoặc trước máy quay.',
+  ],
+  '27-2091.00': [
+    'DJ biểu diễn trực tiếp',
+    'Phát nhạc thu sẵn cho khán giả tại câu lạc bộ, tiệc hoặc sự kiện như đám cưới. Có thể phối nhạc, cắt hoặc lấy mẫu từ bản thu và đảm nhiệm vai trò dẫn chương trình.',
+  ],
+  '49-2011.00': [
+    'Kỹ thuật viên sửa chữa máy tính, ATM và thiết bị văn phòng',
+    'Sửa chữa, bảo trì hoặc lắp đặt máy tính, hệ thống xử lý văn bản, máy rút tiền tự động và các thiết bị điện tử văn phòng như máy photocopy hoặc máy fax.',
+  ],
 };
 
 const skillNames: Readonly<Record<string, string>> = {

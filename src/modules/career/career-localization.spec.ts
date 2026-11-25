@@ -38,6 +38,16 @@ it('finds localized titles with or without Vietnamese accents and preserves sour
   }
 });
 
+it('finds the Vietnamese trắc địa name for the image-backed surveyor record', () => {
+  const surveyor = careers.find((career) => career.id === '17-1022.00')!;
+  expect(localizeCareer(surveyor)).toMatchObject({
+    title: 'Chuyên viên trắc địa',
+    originalTitle: 'Surveyors',
+    descriptionLanguage: 'vi',
+  });
+  expect(matchesLocalizedCareer(surveyor, 'trac dia')).toBe(true);
+});
+
 it('labels original English and keeps administrator content intact', () => {
   const source = careers[12];
   expect(localizeCareer(source)).toMatchObject({ descriptionLanguage: 'en' });
