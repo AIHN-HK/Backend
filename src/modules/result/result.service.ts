@@ -1,8 +1,5 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import type { Result } from '@prisma/client';
-import { AttemptRepository } from '../attempt';
-import { ScoreCalculatorService } from '../assessment';
-// import { RiasecCode } from 'src/core/constants/riasec.type';
 import { ResultRepository } from './result.repository';
 import { rankScores, ScoreItem } from '../assessment';
 import { RiasecScore } from '../assessment';
@@ -10,63 +7,12 @@ import { RedisService } from 'src/core/redis/redis.service';
 @Injectable()
 export class ResultService {
   constructor(
-    private readonly attemptRepository: AttemptRepository,
     private readonly resultRepository: ResultRepository,
-    private readonly scoreCalculatorService: ScoreCalculatorService,
     private readonly redisService: RedisService,
   ) {}
-  // async createResult(attemptId: number) {
-  //   const attempt = await this.attemptRepository.findById(attemptId);
-  //   if (!attempt) {
-  //     throw new Error(`Attempt with ID ${attemptId} does not exist.`);
-  //   }
-  //   if (attempt.finishAt) {
-  //     throw new Error(`Attempt with ID ${attemptId} is already completed.`);
-  //   }
-  //   const attemptAnswersCount =
-  //     await this.attemptRepository.countAnswers(attemptId);
-  //   if (attemptAnswersCount === 0) {
-  //     throw new Error(
-  //       `Attempt with ID ${attemptId} has no answers to calculate result.`,
-  //     );
-  //   }
-
-  //   const attemptQuestion =
-  //     await this.attemptRepository.FindAnswerwithQuestion(attemptId);
-  //   const inputs = attemptQuestion.answers.map((ans) => ({
-  //     type: ans.question.type as RiasecCode,
-  //     answerValue: ans.answerValue,
-  //   }));
-  //   const { score, topCode } = this.scoreCalculatorService.calculateScores(
-  //     inputs,
-  //     3,
-  //   );
-  //   await this.resultRepository.createResult({
-  //     attemptId,
-  //     scores: score,
-  //     topCode,
-  //   });
-  //   await this.attemptRepository.markFinish(attemptId, {
-  //     completedAt: new Date(),
-  //   });
-  //   return { attemptId, score, topCode };
-  // }
 
   async getAnalyzeResultsByAttemptId(attemptId: number, userId: number) {
-    const [result, belongsToUser] = await Promise.all([
-      this.resultRepository.findByAttemptId(attemptId),
-      this.attemptRepository.findByIdAndUser(attemptId, userId),
-    ]);
-    if (!belongsToUser) {
-      throw new NotFoundException(
-        `Attempt with ID ${attemptId} does not belong to the user.`,
-      );
-    }
-    if (!result) {
-      throw new NotFoundException(
-        `Result for Attempt ID ${attemptId} does not exist.`,
-      );
-    }
+    const result = await this.getOwnedResult(attemptId, userId);
     const topCode = result.topCode;
     const score = this.buildScores(result);
     const scores = score.reduce((acc, cur) => {
@@ -77,8 +23,12 @@ export class ResultService {
     const pinned = result.attempt.questionSet;
     const snapshot =
       pinned == null
-        ? (await this.resultRepository.getSnapshotByAttemptId(attemptId))
-            ?.snapshot
+        ? (
+            await this.resultRepository.getSnapshotByAttemptId(
+              attemptId,
+              userId,
+            )
+          )?.snapshot
         : undefined;
     const questions =
       pinned ??
@@ -100,42 +50,21 @@ export class ResultService {
     };
   }
   async Getsnapshot(attemptId: number, userId: number) {
-    const owner = await this.attemptRepository.findByIdAndUser(
+    const snapshot = await this.resultRepository.getSnapshotByAttemptId(
       attemptId,
       userId,
     );
-    if (!owner)
-      throw new NotFoundException('Attempt does not belong to the user.');
-    // const [belongsToUser, snapshot] = await Promise.all([
-    //   this.attemptRepository.findByIdAndUser(attemptId, userId),
-    //   this.resultRepository.getSnapshotByAttemptId(attemptId),
-    // ]);
-    return this.redisService.getOrSet(
-      `snapshot:${userId}:${attemptId}`,
-      604800,
-      async () => {
-        return this.resultRepository.getSnapshotByAttemptId(attemptId);
-      },
-    );
+    if (!snapshot) throw new NotFoundException('Không tìm thấy kết quả.');
+    return snapshot;
   }
-  async getResultRanking(attemptId: number, userId: number) {
-    const [result, belongsToUser] = await Promise.all([
-      this.resultRepository.findByAttemptId(attemptId),
-      this.attemptRepository.findByIdAndUser(attemptId, userId),
-    ]);
-    if (!result) {
-      throw new NotFoundException(
-        'Result not found Or this Attempt unfinished yet',
-      );
-    }
-    if (!belongsToUser) {
-      throw new NotFoundException(
-        `Attempt with ID ${attemptId} does not belong to the user.`,
-      );
-    }
 
+  async getResultRanking(attemptId: number, userId: number) {
+    const result = await this.getOwnedResult(attemptId, userId);
     const score = this.buildScores(result);
-    const ranked = rankScores(score, result.topCode);
+    const ranked = rankScores(
+      score,
+      result.attempt.priorityOrder ?? result.topCode,
+    );
     const top3 = ranked.slice(0, 3).map((i) => i.type);
     const scores = score.reduce((acc, cur) => {
       acc[cur.type] = cur.score;
@@ -164,15 +93,12 @@ export class ResultService {
     );
   }
 
-  private async getResultOrThrow(attemptId: number) {
-    const result = await this.resultRepository.findByAttemptId(attemptId);
-
-    if (!result) {
-      throw new NotFoundException(
-        'Result not found Or this Attempt unfinished yet',
-      );
-    }
-
+  private async getOwnedResult(attemptId: number, userId: number) {
+    const result = await this.resultRepository.findByAttemptId(
+      attemptId,
+      userId,
+    );
+    if (!result) throw new NotFoundException('Không tìm thấy kết quả.');
     return result;
   }
 

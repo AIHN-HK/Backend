@@ -30,10 +30,11 @@ export class ResultRepository {
       },
     });
   }
-  async findByAttemptId(attemptId: number) {
+  async findByAttemptId(attemptId: number, userId: number) {
     return this.prisma.result.findUnique({
       where: {
-        attemptId: attemptId,
+        attemptId,
+        attempt: { userId },
       },
       include: {
         attempt: true,
@@ -96,10 +97,11 @@ export class ResultRepository {
     });
     return analyzeResults;
   }
-  async getSnapshotByAttemptId(attemptId: number) {
+  async getSnapshotByAttemptId(attemptId: number, userId: number) {
     return this.prisma.snapShot.findUnique({
       where: {
-        attemptId: attemptId,
+        attemptId,
+        attempt: { userId },
       },
     });
   }

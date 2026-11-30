@@ -13,21 +13,10 @@ import { ResponseMessage } from 'src/core/decorators/response-message.decorator'
 import { TopCodeDto } from './dto/create_result.dto';
 import { ApiBearerAuth, ApiQuery } from '@nestjs/swagger';
 import { CurrentUser } from 'src/core/decorators/current-user.decorator';
-// import { createResultInput } from './dto/create_result.dto';
 
 @Controller('result')
 export class ResultController {
   constructor(private readonly resultService: ResultService) {}
-  // @HttpCode(HttpStatus.CREATED)
-  // @Post('create')
-  // async createResult(@Body() body: createResultInput) {
-  //   return {
-  //     message: 'Result created successfully',
-  //     status: HttpStatus.CREATED,
-  //     data: await this.resultService.createResult(body.attemptId),
-  //   };
-  // }
-  //@Param('attemptId'
   @ApiBearerAuth('JWT-auth')
   @HttpCode(HttpStatus.OK)
   @ResponseMessage('Results retrieved successfully')
