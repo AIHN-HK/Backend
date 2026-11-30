@@ -1,4 +1,4 @@
-import { createHmac } from 'node:crypto';
+import { createHash, createHmac } from 'node:crypto';
 import { chmod, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { JwtService } from '@nestjs/jwt';
@@ -143,7 +143,23 @@ describe('career journey against migrated PostgreSQL, Redis, Bull and local AI p
       .post('/api/v1/auth/login')
       .send({ email, password: input.password })
       .expect(201);
-    access = login.body.data.accessToken;
+    const refresh = login.body.data.refreshToken;
+    expect(
+      await fixture.prisma.refreshToken.findFirstOrThrow({
+        where: { userId: owner },
+      }),
+    ).toMatchObject({
+      token: createHash('sha256').update(refresh).digest('hex'),
+    });
+    const rotated = await request(fixture.origin)
+      .post('/api/v1/auth/refresh')
+      .auth(refresh, { type: 'bearer' })
+      .expect(200);
+    access = rotated.body.data.accessToken;
+    await request(fixture.origin)
+      .post('/api/v1/auth/refresh')
+      .auth(refresh, { type: 'bearer' })
+      .expect(401);
     expect(
       (await fixture.prisma.otp.findFirstOrThrow({ where: { email } })).used,
     ).toBe(true);

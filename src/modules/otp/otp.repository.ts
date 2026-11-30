@@ -15,10 +15,11 @@ export class OtpRepository {
 
   async issueOtp(
     data: { email: string; code: string; type: OtpType },
-    deliver: () => Promise<void>,
+    deliver?: () => Promise<void>,
   ) {
     const code = otpDigest(data.email, data.code, data.type);
     const reservation = await this.reserveOtp(data, code);
+    if (!deliver) return;
     await deliver();
     const activated = await this.prismaService.otp.updateMany({
       where: {

@@ -13,11 +13,12 @@ export class OtpService {
   }
   async sendOtpCode(
     data: CreateOtpDto,
-    deliver: (code: string) => Promise<void>,
+    deliver?: (code: string) => Promise<void>,
   ) {
     const otpCode = generateOTP();
-    await this.otpRepository.issueOtp({ ...data, code: otpCode }, () =>
-      deliver(otpCode),
+    await this.otpRepository.issueOtp(
+      { ...data, code: otpCode },
+      deliver && (() => deliver(otpCode)),
     );
   }
   async verifyOtpCode(data: verifyOtpCode) {

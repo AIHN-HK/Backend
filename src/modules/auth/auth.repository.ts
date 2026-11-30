@@ -1,7 +1,11 @@
 import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { Prisma, OtpType } from '@prisma/client';
+import { createHash } from 'node:crypto';
 import { checkOtpProof, otpDigest } from '../otp';
 import { PrismaService } from '../../core/database/prisma.service';
+
+const refreshDigest = (token: string) =>
+  createHash('sha256').update(token).digest('hex');
 
 @Injectable()
 export class AuthRepository {
@@ -72,11 +76,17 @@ export class AuthRepository {
   ) {
     return this.prisma.$transaction(async (tx) => {
       const consumed = await tx.refreshToken.deleteMany({
-        where: { userId, token: oldToken, expiresAt: { gt: new Date() } },
+        where: {
+          userId,
+          token: refreshDigest(oldToken),
+          expiresAt: { gt: new Date() },
+        },
       });
       if (consumed.count !== 1)
         throw new UnauthorizedException('Invalid refresh token');
-      await tx.refreshToken.create({ data: { ...next, userId } });
+      await tx.refreshToken.create({
+        data: { ...next, token: refreshDigest(next.token), userId },
+      });
     });
   }
 
@@ -86,13 +96,13 @@ export class AuthRepository {
     expiresAt: Date;
   }) {
     return this.prisma.refreshToken.create({
-      data,
+      data: { ...data, token: refreshDigest(data.token) },
     });
   }
 
   async findRefreshToken(token: string, userId: number) {
     return this.prisma.refreshToken.findUnique({
-      where: { token, userId: userId },
+      where: { token: refreshDigest(token), userId },
       include: { user: true },
     });
   }
@@ -129,7 +139,7 @@ export class AuthRepository {
       // 2. Tạo token mới
       this.prisma.refreshToken.create({
         data: {
-          token: data.token,
+          token: refreshDigest(data.token),
           userId: userId,
           expiresAt: data.expiresAt,
         },

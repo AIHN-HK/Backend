@@ -36,7 +36,7 @@ export class AuthController {
   constructor(private readonly authService: AuthService) {}
   @Public()
   @UseGuards(OtpThrottlerGuard)
-  @ResponseMessage('OTP_Register sent successfully')
+  @ResponseMessage('OTP request accepted')
   @Throttle({ default: { limit: 3, ttl: 600000 } })
   @Post('/register/send-otp')
   async sendRegisterOtp(@Body() data: SendOtpDto) {
@@ -62,7 +62,7 @@ export class AuthController {
     return { user, accessToken, refreshToken };
   }
   @Public()
-  @ResponseMessage('OTP_Forgot password sent successfully')
+  @ResponseMessage('OTP request accepted')
   @Post('/forgot-password/send-otp')
   @UseGuards(OtpThrottlerGuard)
   @Throttle({ default: { limit: 1, ttl: 60000 } })
@@ -77,7 +77,7 @@ export class AuthController {
     return this.authService.resetPassword(dto);
   }
   @Public()
-  @ResponseMessage('OTP_Register resent successfully')
+  @ResponseMessage('OTP request accepted')
   @UseGuards(OtpThrottlerGuard)
   @Throttle({ default: { limit: 1, ttl: 60000 } })
   @Post('/register/resend-otp')
@@ -85,7 +85,7 @@ export class AuthController {
     return this.authService.sendRegisterOtp(data.email);
   }
   @Public()
-  @ResponseMessage('OTP_Forgot password resent successfully')
+  @ResponseMessage('OTP request accepted')
   @UseGuards(OtpThrottlerGuard)
   @Throttle({ default: { limit: 1, ttl: 60000 } })
   @Post('/forgot-password/resend-otp')

@@ -19,9 +19,11 @@ describe('auth secrets and revocation', () => {
   let service: AuthService;
   let revoked = false;
   let cacheDeleted: string[];
+  const sendOtp = jest.fn(async () => {});
   beforeEach(() => {
     revoked = false;
     cacheDeleted = [];
+    sendOtp.mockClear();
     service = new (AuthService as any)(
       {
         deleteRefreshToken: async () => {
@@ -33,7 +35,8 @@ describe('auth secrets and revocation', () => {
         },
       },
       {
-        findByEmail: async () => user,
+        findByEmail: async (email: string) =>
+          email === user.email ? user : null,
         updatePassword: async () => ({ ...user }),
       },
       {},
@@ -44,11 +47,11 @@ describe('auth secrets and revocation', () => {
         deleteExistingOtps: async () => {},
         sendOtpCode: async (
           _data: unknown,
-          deliver: (code: string) => Promise<void>,
-        ) => deliver('123456'),
+          deliver?: (code: string) => Promise<void>,
+        ) => deliver?.('123456'),
         checkVerifyOtp: async () => true,
       },
-      { sendOtp: async () => {} },
+      { sendOtp },
       {
         del: async (key: string) => {
           cacheDeleted.push(key);
@@ -60,6 +63,23 @@ describe('auth secrets and revocation', () => {
     expect(await service.sendForgotPasswordOtp(user.email)).toEqual({
       sent: true,
     });
+  });
+  it('acknowledges OTP requests for both account states and only delivers eligible requests', async () => {
+    const missing = 'unknown@example.test';
+    await expect(service.sendRegisterOtp(user.email)).resolves.toEqual({
+      sent: true,
+    });
+    await expect(service.sendForgotPasswordOtp(missing)).resolves.toEqual({
+      sent: true,
+    });
+    expect(sendOtp).not.toHaveBeenCalled();
+    await expect(service.sendRegisterOtp(missing)).resolves.toEqual({
+      sent: true,
+    });
+    await expect(service.sendForgotPasswordOtp(user.email)).resolves.toEqual({
+      sent: true,
+    });
+    expect(sendOtp).toHaveBeenCalledTimes(2);
   });
   it('reset does not return password and revokes refresh tokens', async () => {
     const result = await service.resetPassword({

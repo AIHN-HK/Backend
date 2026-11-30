@@ -36,24 +36,17 @@ export class AuthService {
   ) {}
   async sendRegisterOtp(email: string) {
     const existingUser = await this.usersRepository.findByEmail(email);
-
-    if (existingUser) {
-      throw new ConflictException('Email already exists');
-    }
     await this.otpService.sendOtpCode(
       { email, type: OtpType.REGISTER },
-      (otp) => this.mailService.sendOtp(email, otp),
+      existingUser ? undefined : (otp) => this.mailService.sendOtp(email, otp),
     );
     return { sent: true };
   }
   async sendForgotPasswordOtp(email: string) {
     const existingUser = await this.usersRepository.findByEmail(email);
-    if (!existingUser) {
-      throw new ConflictException('Email does not exist');
-    }
     await this.otpService.sendOtpCode(
       { email, type: OtpType.FORGOT_PASSWORD },
-      (otp) => this.mailService.sendOtp(email, otp),
+      existingUser ? (otp) => this.mailService.sendOtp(email, otp) : undefined,
     );
     return { sent: true };
   }
@@ -72,7 +65,7 @@ export class AuthService {
     const user = await this.usersRepository.findByEmail(data.email);
 
     if (!user) {
-      throw new ConflictException('User not found');
+      throw new UnauthorizedException('Invalid or expired OTP');
     }
     const hashedPassword = await this.hashService.hash(data.newPassword);
     await this.authRepository.resetPasswordWithOtp(
@@ -88,10 +81,6 @@ export class AuthService {
   async register(registerDto: RegisterDto) {
     if (new Date(registerDto.yob) > new Date())
       throw new BadRequestException('Date of birth must not be in the future');
-    const existingUser = await this.usersRepository.findByEmail(
-      registerDto.email,
-    );
-    if (existingUser) throw new ConflictException('Email already exists');
     const hashedPassword = await this.hashService.hash(registerDto.password);
     try {
       const user = await this.authRepository.registerWithOtp(

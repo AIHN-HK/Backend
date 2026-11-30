@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { otpDigest } from '../src/modules/otp/otp-proof';
 process.env.OTP_HASH_SECRET = 'auth-transaction-test-only';
 import { AuthRepository } from '../src/modules/auth/auth.repository';
@@ -22,7 +23,11 @@ function database() {
     ],
     users: [],
     tokens: [
-      { token: 'old', userId: 1, expiresAt: new Date(Date.now() + 600000) },
+      {
+        token: createHash('sha256').update('old').digest('hex'),
+        userId: 1,
+        expiresAt: new Date(Date.now() + 600000),
+      },
     ],
   };
   let tail = Promise.resolve();
@@ -188,6 +193,9 @@ describe('atomic auth writes', () => {
     ]);
     expect(results.filter((x) => x.status === 'fulfilled')).toHaveLength(1);
     expect(d.state().tokens).toHaveLength(1);
+    expect(d.state().tokens[0].token).toBe(
+      createHash('sha256').update('next-a').digest('hex'),
+    );
   });
   it('resend cannot delete the active OTP during cooldown', async () => {
     const d = database();
