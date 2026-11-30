@@ -681,8 +681,8 @@ async function main() {
       'sessionId',
       'test_json',
     ]);
-    assert.equal(aiInputs[0].profile_json.basic_info.full_name, owner.fullname);
-    assert.equal(aiInputs[0].test_json.attemptId, connected.attemptId);
+    assert.equal(aiInputs[0].profile_json.basic_info, undefined);
+    assert.equal(aiInputs[0].test_json.attemptId, undefined);
     assert.equal(
       await prisma.chatMessage.count({
         where: { sessionId, role: 'assistant' },

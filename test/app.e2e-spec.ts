@@ -6,6 +6,7 @@ jest.setTimeout(120000);
 describe('built AppModule HTTP contract with isolated DB/Redis', () => {
   const fixture = new LocalBackendFixture();
   let token: string;
+  let ownerId: number;
   let otherSession: number;
   beforeAll(async () => {
     await fixture.start();
@@ -21,8 +22,9 @@ describe('built AppModule HTTP contract with isolated DB/Redis', () => {
         }),
       ),
     );
+    ownerId = owners[0].id;
     token = new JwtService({ secret: fixture.secret }).sign({
-      userId: owners[0].id,
+      userId: ownerId,
     });
     const attempt = await fixture.prisma.attempt.create({
       data: { userId: owners[1].id, totalQuestions: 1 },
@@ -101,5 +103,64 @@ describe('built AppModule HTTP contract with isolated DB/Redis', () => {
       .timeout(5000)
       .expect(403);
     expect(response.body).not.toHaveProperty('data');
+  });
+  it('paginates owned sessions and messages through ties at the same timestamp', async () => {
+    const createdAt = new Date('2026-11-30T10:00:00Z');
+    const attempt = await fixture.prisma.attempt.create({
+      data: { userId: ownerId, totalQuestions: 108 },
+    });
+    await fixture.prisma.chatSession.createMany({
+      data: Array.from({ length: 51 }, () => ({
+        userId: ownerId,
+        attemptId: attempt.id,
+        socketId: 'fixture',
+        createdAt,
+      })),
+    });
+    const api = request(fixture.origin);
+    const first = await api
+      .get('/api/v1/chat/sessions')
+      .auth(token, { type: 'bearer' })
+      .expect(200);
+    const second = await api
+      .get('/api/v1/chat/sessions')
+      .auth(token, { type: 'bearer' })
+      .query({ cursor: first.headers['x-next-cursor'] })
+      .expect(200);
+    expect(first.body.data).toHaveLength(50);
+    expect(second.body.data).toHaveLength(1);
+    expect(second.body.data[0].id).toBeLessThan(first.body.data[49].id);
+    expect(second.headers['x-next-cursor']).toBeUndefined();
+
+    const sessionId = first.body.data[0].id;
+    await fixture.prisma.chatMessage.createMany({
+      data: Array.from({ length: 51 }, () => ({
+        sessionId,
+        content: 'fixture',
+        role: 'user',
+        createdAt,
+      })),
+    });
+    const path = `/api/v1/chat/sessions/${sessionId}/messages`;
+    const messages = await api
+      .get(path)
+      .auth(token, { type: 'bearer' })
+      .expect(200);
+    const remaining = await api
+      .get(path)
+      .auth(token, { type: 'bearer' })
+      .query({ cursor: messages.headers['x-next-cursor'] })
+      .expect(200);
+    expect(messages.body.data).toHaveLength(50);
+    expect(remaining.body.data).toHaveLength(1);
+    expect(remaining.body.data[0].id).toBeGreaterThan(
+      messages.body.data[49].id,
+    );
+    expect(remaining.headers['x-next-cursor']).toBeUndefined();
+    await api
+      .get(path)
+      .auth(token, { type: 'bearer' })
+      .query({ cursor: 'invalid' })
+      .expect(400);
   });
 });

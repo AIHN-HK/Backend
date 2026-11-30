@@ -1,7 +1,6 @@
 import { Injectable } from '@nestjs/common';
-import { ChatSession } from '@prisma/client';
 import { PrismaService } from 'src/core/database/prisma.service';
-import { ChatMessageInput } from './chat.contracts';
+import { CHAT_PAGE_SIZE, ChatCursor, ChatMessageInput } from './chat.contracts';
 
 @Injectable()
 export class ChatRepository {
@@ -79,10 +78,17 @@ export class ChatRepository {
       },
     });
   }
-  async getSessionsChatByUser(userId: number) {
+  async getSessionsChatByUser(userId: number, cursor?: ChatCursor) {
     return this.prisma.chatSession.findMany({
-      where: { userId },
-      orderBy: { createdAt: 'desc' },
+      where: {
+        userId,
+        OR: cursor && [
+          { createdAt: { lt: cursor.createdAt } },
+          { createdAt: cursor.createdAt, id: { lt: cursor.id } },
+        ],
+      },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: CHAT_PAGE_SIZE + 1,
       select: {
         id: true,
         title: true,
@@ -91,12 +97,17 @@ export class ChatRepository {
       },
     });
   }
-  async getMessage(sessionId: number) {
+  async getMessage(sessionId: number, cursor?: ChatCursor) {
     return this.prisma.chatMessage.findMany({
       where: {
         sessionId,
+        OR: cursor && [
+          { createdAt: { gt: cursor.createdAt } },
+          { createdAt: cursor.createdAt, id: { gt: cursor.id } },
+        ],
       },
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      take: CHAT_PAGE_SIZE + 1,
     });
   }
   findSession(sessionId: number) {
@@ -110,14 +121,6 @@ export class ChatRepository {
       where: { userId, finishAt: { not: null }, result: { isNot: null } },
       orderBy: { createdAt: 'desc' },
     });
-  }
-  readContextRecords(session: Pick<ChatSession, 'userId' | 'attemptId'>) {
-    return Promise.all([
-      this.prisma.result.findUnique({
-        where: { attemptId: session.attemptId },
-      }),
-      this.findUser(session.userId),
-    ]);
   }
   async pendingHistory(sessionId: number) {
     return this.prisma.chatMessage.findMany({

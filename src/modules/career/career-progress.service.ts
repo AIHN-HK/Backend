@@ -205,7 +205,6 @@ export class CareerProgressService {
         tasks: g.tasks.slice(0, 12).map((t) => ({
           title: t.title,
           done: t.done,
-          evidence: t.evidence.slice(0, 200),
         })),
       })),
     };

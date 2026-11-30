@@ -6,6 +6,7 @@ import {
 import { AiService } from './ai.service';
 import {
   AiStreamOutcome,
+  ChatCursor,
   ChatTurnInput,
   ChatMessageInput,
 } from './chat.contracts';
@@ -69,8 +70,8 @@ export class ChatService {
     onEnd();
     return 'completed';
   }
-  getSessionsChatByUser(userId: number) {
-    return this.repository.getSessionsChatByUser(userId);
+  getSessionsChatByUser(userId: number, cursor?: ChatCursor) {
+    return this.repository.getSessionsChatByUser(userId, cursor);
   }
   async assertSessionOwner(sessionId: number, userId: number) {
     if (!Number.isSafeInteger(userId) || userId <= 0)
@@ -82,8 +83,8 @@ export class ChatService {
       throw new ForbiddenException('Session does not belong to you');
     return session;
   }
-  async getMessage(sessionId: number, userId: number) {
+  async getMessage(sessionId: number, userId: number, cursor?: ChatCursor) {
     await this.assertSessionOwner(sessionId, userId);
-    return this.repository.getMessage(sessionId);
+    return this.repository.getMessage(sessionId, cursor);
   }
 }

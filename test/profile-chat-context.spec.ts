@@ -18,9 +18,15 @@ describe('profile and AI context', () => {
     await s.update(1, { fullname: 'New', phone: '0901234567' });
     expect(deleted).toContain('user-context-1');
   });
-  it('a new chat turn reads current owner and the specific attempt even if cache is poisoned', async () => {
+  it('a chat turn reads the owned result without sending profile identifiers', async () => {
     let sent: any;
-    let fullname = 'Before';
+    const getResultRanking = jest.fn(async () => ({
+      attemptId: 9,
+      ranked: [],
+      scores: {},
+      top3: [],
+      top_code: 'RIA',
+    }));
     const database: any = {
       chatMessage: {
         create: async () => {},
@@ -35,14 +41,6 @@ describe('profile and AI context', () => {
         }),
         updateMany: async () => {},
       },
-      result: { findUnique: async () => ({ attemptId: 9 }) },
-      user: {
-        findUnique: async () => ({
-          fullname,
-          address: 'New address',
-          yob: new Date('2009-01-01'),
-        }),
-      },
       $transaction: async (fn: any) => fn(database),
     };
     const ai = {
@@ -55,7 +53,7 @@ describe('profile and AI context', () => {
       new ChatRepository(database),
       ai as any,
       new ChatContextBuilder(new ChatRepository(database), {
-        getResultRanking: async (id: number) => ({ attemptId: id }),
+        getResultRanking,
       } as any),
     );
     await s.handleUserMessageStream({
@@ -66,17 +64,13 @@ describe('profile and AI context', () => {
       onToken: () => {},
       onEnd: () => {},
     });
-    expect(sent.profile_json.basic_info.full_name).toBe('Before');
-    expect(sent.test_json.attemptId).toBe(9);
-    fullname = 'After';
-    await s.handleUserMessageStream({
-      sessionId: 10,
-      userId: 1,
-      turnId: 'b',
-      content: 'second',
-      onToken: () => {},
-      onEnd: () => {},
+    expect(getResultRanking).toHaveBeenCalledWith(9, 1);
+    expect(sent.profile_json).toEqual({});
+    expect(sent.test_json).toEqual({
+      ranked: [],
+      scores: {},
+      top3: [],
+      top_code: 'RIA',
     });
-    expect(sent.profile_json.basic_info.full_name).toBe('After');
   });
 });

@@ -22,6 +22,7 @@ describe('chat turn coordination at the gateway', () => {
     const emit = jest.fn();
     const turns: any = {
       reserve: jest.fn(async () => 'a'),
+      takeDailyQuota: jest.fn(async () => true),
       cancel: jest.fn(async () => 'a'),
       release: jest.fn(async () => {}),
     };
@@ -109,6 +110,21 @@ describe('chat turn coordination at the gateway', () => {
       userId: 1,
       turnId: 'a',
     });
+    expect(fixture.turns.takeDailyQuota).toHaveBeenCalledWith(1);
+  });
+  it('releases the session lease and rejects turns over the account quota', async () => {
+    const fixture = setup();
+    fixture.turns.takeDailyQuota.mockResolvedValue(false);
+    await fixture.gateway.handleAsk(
+      { sessionId: 9, content: 'message' },
+      fixture.socket,
+    );
+    expect(fixture.queue.add).not.toHaveBeenCalled();
+    expect(fixture.turns.release).toHaveBeenCalledWith(9, 'a');
+    expect(fixture.socket.emit).toHaveBeenCalledWith(
+      'error',
+      expect.objectContaining({ code: 'CHAT_QUOTA_EXCEEDED' }),
+    );
   });
   it('releases reservation after enqueue failure and never reports queue success', async () => {
     const fixture = setup();

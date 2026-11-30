@@ -10,7 +10,12 @@ import {
 import { Server, Socket } from 'socket.io';
 import { ChatService } from './chat.service';
 
-import { ConflictException, Logger } from '@nestjs/common';
+import {
+  ConflictException,
+  HttpException,
+  HttpStatus,
+  Logger,
+} from '@nestjs/common';
 import { ChatTurnService } from './chat-turn.service';
 import { ChatRepository } from './chat.repository';
 import { JwtService } from '@nestjs/jwt';
@@ -254,6 +259,11 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
     let turnId: string | undefined;
     try {
       turnId = await this.turns.reserve(data.sessionId);
+      if (!(await this.turns.takeDailyQuota(socket.data.user.userId)))
+        throw new HttpException(
+          'Bạn đã dùng hết 30 lượt hỏi trong 24 giờ. Hãy thử lại sau.',
+          HttpStatus.TOO_MANY_REQUESTS,
+        );
       this.generatingMap.set(data.sessionId, turnId);
       await this.aiChatQueue.add(
         'process-ask',
@@ -280,6 +290,16 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
         await this.turns.release(data.sessionId, turnId).catch(() => undefined);
         if (this.generatingMap.get(data.sessionId) === turnId)
           this.generatingMap.delete(data.sessionId);
+      }
+      if (
+        error instanceof HttpException &&
+        error.getStatus() === HttpStatus.TOO_MANY_REQUESTS
+      ) {
+        socket.emit('error', {
+          code: 'CHAT_QUOTA_EXCEEDED',
+          message: error.message,
+        });
+        return;
       }
       socket.emit('error', {
         code:

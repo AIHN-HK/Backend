@@ -1,5 +1,8 @@
 import type { ResultService } from '../result';
 
+export const CHAT_PAGE_SIZE = 50;
+export type ChatCursor = { id: number; createdAt: Date };
+
 export interface ChatMessageInput {
   sessionId: number;
   content: string;
@@ -31,32 +34,6 @@ export type ChatEndEvent =
 
 export interface ChatProfile {
   career_context?: unknown;
-  form_date: string;
-  basic_info: {
-    full_name: string;
-    age: number;
-    address: string | null;
-    status: string;
-  };
-  self_understanding: {
-    hobbies: string[];
-    strengths: string[];
-    favorite_subjects: string[];
-    experience: string | null;
-  };
-  career_orientation: {
-    has_chosen: boolean | null;
-    considering_careers: string[] | null;
-    target_schools: string[];
-    important_factors: string[];
-  };
-  family_info: {
-    father_job: string | null;
-    mother_job: string | null;
-    family_expectations: string | null;
-    has_guidance: boolean | null;
-    guidance_content: string | null;
-  };
 }
 export interface PendingChatMessage {
   id: number;
@@ -65,7 +42,10 @@ export interface PendingChatMessage {
 }
 export interface ChatContext {
   profile_json: ChatProfile;
-  test_json: Awaited<ReturnType<ResultService['getResultRanking']>>;
+  test_json: Omit<
+    Awaited<ReturnType<ResultService['getResultRanking']>>,
+    'attemptId'
+  >;
 }
 export interface AiStreamInput {
   sessionId: number;

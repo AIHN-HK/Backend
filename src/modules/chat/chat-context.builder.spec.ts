@@ -16,9 +16,6 @@ describe('bounded pending AI context', () => {
       const builder = new ChatContextBuilder(
         {
           pendingHistory: async () => rows,
-          readContextRecords: async () => {
-            throw new Error('unused');
-          },
         },
         {} as never,
       );
@@ -36,9 +33,6 @@ describe('bounded pending AI context', () => {
     const builder = new ChatContextBuilder(
       {
         pendingHistory: async () => rows,
-        readContextRecords: async () => {
-          throw new Error('unused');
-        },
       },
       {} as never,
     );

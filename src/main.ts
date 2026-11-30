@@ -56,6 +56,7 @@ async function bootstrap() {
       nodeEnv === 'production',
     ),
     methods: 'GET,HEAD,PUT,PATCH,POST,DELETE,OPTIONS',
+    exposedHeaders: ['X-Next-Cursor'],
     credentials: true,
   });
 
