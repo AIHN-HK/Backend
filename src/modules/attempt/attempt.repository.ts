@@ -23,6 +23,7 @@ export class AttemptRepository {
         finishAt: true,
         totalQuestions: true,
         questionSet: true,
+        priorityOrder: true,
       },
     });
   }

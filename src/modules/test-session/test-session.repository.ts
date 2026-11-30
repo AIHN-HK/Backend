@@ -1,10 +1,7 @@
-import {
-  BadRequestException,
-  ConflictException,
-  Injectable,
-} from '@nestjs/common';
+import { ConflictException, Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from 'src/core/database/prisma.service';
+import { assertReadyQuestionBank } from '../assessment';
 
 @Injectable()
 export class SessionRepository {
@@ -19,13 +16,17 @@ export class SessionRepository {
             orderBy: { id: 'asc' },
             select: { id: true, content: true, type: true, dimension: true },
           });
-          if (!questions.length)
-            throw new BadRequestException('Bộ đề chưa có câu hỏi.');
+          const priorities = await tx.priority.findMany({
+            select: { type: true, priority: true },
+            orderBy: { priority: 'asc' },
+          });
+          assertReadyQuestionBank(questions, priorities);
           return tx.attempt.create({
             data: {
               totalQuestions: questions.length,
               userId: id,
               questionSet: questions,
+              priorityOrder: priorities.map(({ type }) => type).join(''),
             },
             select: {
               id: true,

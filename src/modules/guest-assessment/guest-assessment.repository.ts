@@ -104,6 +104,9 @@ export class GuestAssessmentRepository {
             data: {
               userId,
               totalQuestions: receipt.questions.length,
+              priorityOrder: receipt.priorities
+                .map(({ type }) => type)
+                .join(''),
               finishAt: new Date(receipt.completedAt),
               answers: {
                 create: receipt.answers

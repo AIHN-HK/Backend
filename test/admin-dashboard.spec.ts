@@ -217,6 +217,13 @@ describe('new grading after priority changes', () => {
     expect(
       await service.findTopCode({ R: 5, I: 5, A: 4, S: 3, E: 2, C: 1 }, 3),
     ).toBe('IRA');
+    expect(
+      await service.findTopCode(
+        { R: 5, I: 5, A: 4, S: 3, E: 2, C: 1 },
+        3,
+        'RIASEC',
+      ),
+    ).toBe('RIA');
   });
 });
 
@@ -294,11 +301,19 @@ describe('question bank integrity', () => {
 
 describe('attempt creation uses the same serializable boundary as bank changes', () => {
   it('pins the current questions when creating a new attempt', async () => {
-    const questionSet = [
-      { id: 1, type: 'R', content: 'New', dimension: 'INTEREST' },
-    ];
+    const types = ['I', 'R', 'A', 'S', 'E', 'C'];
+    const questionSet = Array.from({ length: 108 }, (_, i) => ({
+      id: i + 1,
+      type: types[i % types.length],
+      content: `Question ${i + 1}`,
+      dimension: 'INTEREST',
+    }));
     const tx: any = {
       question: { findMany: async () => questionSet },
+      priority: {
+        findMany: async () =>
+          types.map((type, i) => ({ type, priority: i + 1 })),
+      },
       attempt: { create: async ({ data }: any) => ({ id: 7, ...data }) },
     };
     const db: any = {
@@ -311,7 +326,8 @@ describe('attempt creation uses the same serializable boundary as bank changes',
     const repo = new SessionRepository(db);
     expect(await (repo as any).create(1)).toEqual({
       id: 7,
-      totalQuestions: 1,
+      totalQuestions: 108,
+      priorityOrder: 'IRASEC',
       userId: 1,
       questionSet,
     });

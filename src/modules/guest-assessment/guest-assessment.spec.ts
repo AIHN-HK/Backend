@@ -6,21 +6,24 @@ import { GuestAssessmentService } from './guest-assessment.service';
 import { GuestAssessmentRepository } from './guest-assessment.repository';
 import { GuestAssessmentController } from './guest-assessment.controller';
 import { GuestPreviewDto } from './guest-assessment.dto';
-import { ScoreCalculatorService } from '../assessment';
+import { RIASEC_KEYS, ScoreCalculatorService } from '../assessment';
 import { IS_PUBLIC_KEY } from '../../core/decorators/public.decorator';
 
-const questions = [
-  { id: 1, content: 'Build', type: 'R', dimension: 'INTEREST' },
-  { id: 2, content: 'Research', type: 'I', dimension: 'PERSONA' },
-];
+const questions = Array.from({ length: 108 }, (_, i) => ({
+  id: i + 1,
+  content: `Question ${i + 1}`,
+  type: String(RIASEC_KEYS[i % RIASEC_KEYS.length]),
+  dimension: 'INTEREST',
+}));
 const priorities = ['I', 'R', 'A', 'S', 'E', 'C'].map((type, i) => ({
   type,
   priority: i + 1,
 }));
-const answers = [
-  { questionId: 1, check: false },
-  { questionId: 2, check: true },
-];
+const answers = questions.map(({ id }) => ({
+  questionId: id,
+  check: id === 2,
+}));
+const expectedValues = answers.map(({ check }) => Number(check));
 function setup() {
   const repository = {
     catalog: jest.fn(async () => [questions, priorities]),
@@ -49,9 +52,9 @@ describe('guest assessment signed preview', () => {
     });
     expect(preview.scores).toEqual({ R: 0, I: 1, A: 0, S: 0, E: 0, C: 0 });
     expect(preview.topCode).toBe('IRA');
-    expect(preview.snapshot.questions.map((q) => q.answerValue)).toEqual([
-      0, 1,
-    ]);
+    expect(preview.snapshot.questions.map((q) => q.answerValue)).toEqual(
+      expectedValues,
+    );
     expect(repository.claim).not.toHaveBeenCalled();
     await service.claim(preview.receipt, 71);
     expect(repository.claim.mock.calls[0][0].answers).toEqual(answers);
@@ -60,10 +63,8 @@ describe('guest assessment signed preview', () => {
   it('rejects a bank whose catalog fits but whose completed receipt would be too large', async () => {
     const { service, repository } = setup();
     repository.catalog.mockResolvedValueOnce([
-      Array.from({ length: 108 }, (_, index) => ({
-        id: index + 1,
-        type: 'R',
-        dimension: 'INTEREST',
+      questions.map((question) => ({
+        ...question,
         content: 'x'.repeat(435),
       })),
       priorities,
@@ -77,45 +78,44 @@ describe('guest assessment signed preview', () => {
     const catalog = await service.catalog();
     const preview = await service.preview({
       catalogToken: catalog.catalogToken,
-      answers: answers.map((a) => ({ ...a, check: true })),
+      answers: answers.map((a) => ({ ...a, check: a.questionId <= 2 })),
     });
     expect(preview.scores).toEqual(
-      new ScoreCalculatorService().calculateScores(questions as any).score,
+      new ScoreCalculatorService().calculateScores([
+        { type: 'R' },
+        { type: 'I' },
+      ]).score,
     );
     expect(preview.topCode).toBe('IRA');
   });
+  it('rejects an unbalanced question bank', async () => {
+    const { service, repository } = setup();
+    repository.catalog.mockResolvedValueOnce([
+      questions.map((question, i) =>
+        i === 0 ? { ...question, type: 'I' } : question,
+      ),
+      priorities,
+    ]);
+    await expect(service.catalog()).rejects.toMatchObject({
+      response: expect.objectContaining({ code: 'ASSESSMENT_BANK_NOT_READY' }),
+    });
+  });
   it.each([
-    [{ questionId: 1, check: true }],
-    [
-      { questionId: 1, check: true },
-      { questionId: 1, check: true },
-    ],
-    [
-      { questionId: 1, check: true },
-      { questionId: 99, check: false },
-    ],
-    answers.map((a) => ({ ...a, check: false })),
-    [
-      { questionId: 1, check: 1 },
-      { questionId: 2, check: false },
-    ],
-  ])(
-    'rejects incomplete, duplicate, invalid, all-No and non-Boolean answers: %j',
-    async (...input) => {
-      const { service } = setup();
-      const catalog = await service.catalog();
-      // it.each spreads the two row entries, so reconstruct the answer array.
-      const values = input.filter(
-        (value) => typeof value === 'object' && value !== null,
-      );
-      await expect(
-        service.preview({
-          catalogToken: catalog.catalogToken,
-          answers: values as any,
-        }),
-      ).rejects.toThrow();
-    },
-  );
+    ['incomplete', answers.slice(1)],
+    ['duplicate ID', [{ questionId: 2, check: true }, ...answers.slice(1)]],
+    ['unknown ID', [{ questionId: 999, check: true }, ...answers.slice(1)]],
+    ['all No', answers.map((a) => ({ ...a, check: false }))],
+    ['non-Boolean', [{ questionId: 1, check: 1 }, ...answers.slice(1)]],
+  ] as const)('rejects %s answers', async (_name, values) => {
+    const { service } = setup();
+    const catalog = await service.catalog();
+    await expect(
+      service.preview({
+        catalogToken: catalog.catalogToken,
+        answers: values as GuestPreviewDto['answers'],
+      }),
+    ).rejects.toThrow();
+  });
   it('rejects edited and expired receipts, and prevents using an auth token as a guest proof', async () => {
     const { service, repository } = setup();
     const catalog = await service.catalog();
@@ -200,10 +200,12 @@ describe('guest claim durable ownership and atomic snapshot', () => {
     });
     const data = (create.mock.calls[0] as any)[0].data;
     expect(data.userId).toBe(71);
-    expect(data.answers.create.map((a) => a.answerValue)).toEqual([0, 1]);
+    expect(data.answers.create.map((a) => a.answerValue)).toEqual(
+      expectedValues,
+    );
     expect(
       data.snapshots.create.snapshot.questions.map((q) => q.answerValue),
-    ).toEqual([0, 1]);
+    ).toEqual(expectedValues);
     expect(data.result.create.topCode).toBe('IRA');
     expect(data.guestClaim.create.id).toBe(receipt.id);
   });
@@ -258,7 +260,7 @@ describe('guest claim durable ownership and atomic snapshot', () => {
       question: {
         findMany: async () => [
           { ...questions[0], content: 'Changed' },
-          { id: 3, content: 'Added later' },
+          { id: 109, content: 'Added later' },
         ],
       },
       attempt: { create },
@@ -272,10 +274,12 @@ describe('guest claim durable ownership and atomic snapshot', () => {
     });
     const data = create.mock.calls[0][0].data;
     expect(data.answers.create).toEqual([{ questionId: 1, answerValue: 0 }]);
-    expect(data.snapshots.create.snapshot.questions).toEqual([
-      { ...questions[0], answerValue: 0 },
-      { ...questions[1], answerValue: 1 },
-    ]);
+    expect(data.snapshots.create.snapshot.questions).toEqual(
+      questions.map((question, i) => ({
+        ...question,
+        answerValue: expectedValues[i],
+      })),
+    );
     await expect(repository.lookup(receipt.id, 72)).rejects.toThrow();
     expect(create).toHaveBeenCalledTimes(1);
   });

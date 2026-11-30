@@ -68,6 +68,7 @@ model Attempt {
   id             Int           @id @default(autoincrement())
   totalQuestions Int
   questionSet    Json?
+  priorityOrder  String?
   createdAt      DateTime      @default(now())
   finishAt       DateTime?
   userId         Int?

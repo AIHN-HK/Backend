@@ -8,8 +8,8 @@ import { Prisma, type Question } from '@prisma/client';
 import { SubmitAnswerDto, SubmitAnswerDtoV2 } from './dto/create_answer.dto';
 import { AnswerRepository } from './answer.repository';
 import { AttemptRepository } from '../attempt';
-import { ScoreCalculatorService } from '../assessment';
-import { RiasecCode } from '../assessment';
+import { RIASEC_KEYS, rankScores, ScoreCalculatorService } from '../assessment';
+import type { RiasecCode } from '../assessment';
 import { PriorityRepository } from '../priority';
 import { AnswerSubmitLockService } from './answer-submit-lock.service';
 
@@ -23,11 +23,21 @@ export class AnswerService {
     private readonly answerSubmitLockService: AnswerSubmitLockService,
   ) {}
 
-  async findTopCode(scores: Record<RiasecCode, number>, count: number) {
-    const priorities = await this.priorityRepository.getPriorities();
-    return priorities
-      .map((p) => ({ ...p, score: scores[p.type] || 0 }))
-      .sort((a, b) => b.score - a.score || a.priority - b.priority)
+  async findTopCode(
+    scores: Record<RiasecCode, number>,
+    count: number,
+    priorityOrder?: string,
+  ) {
+    const order =
+      priorityOrder ??
+      (await this.priorityRepository.getPriorities())
+        .sort((a, b) => a.priority - b.priority)
+        .map(({ type }) => type)
+        .join('');
+    return rankScores(
+      RIASEC_KEYS.map((type) => ({ type, score: scores[type] })),
+      order,
+    )
       .slice(0, count)
       .map((p) => p.type)
       .join('');
@@ -105,7 +115,7 @@ export class AnswerService {
           type: byId.get(answer.questionId).type as RiasecCode,
         })),
     );
-    const topCode = await this.findTopCode(score, 3);
+    const topCode = await this.findTopCode(score, 3, attempt.priorityOrder);
     const result = {
       scoreR: score.R,
       scoreI: score.I,
@@ -131,6 +141,7 @@ export class AnswerService {
       snapshot: {
         result,
         questions: snapshotQuestions,
+        priorityOrder: attempt.priorityOrder ?? null,
       } as Prisma.InputJsonValue,
       completedAt: new Date(),
     });

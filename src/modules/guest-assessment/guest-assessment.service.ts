@@ -2,7 +2,7 @@ import { BadRequestException, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { createHmac, randomUUID } from 'node:crypto';
-import { RIASEC_KEYS, ScoreCalculatorService } from '../assessment';
+import { assertReadyQuestionBank, ScoreCalculatorService } from '../assessment';
 import { ResultRepository } from '../result';
 import { GuestAssessmentRepository } from './guest-assessment.repository';
 import type {
@@ -76,18 +76,7 @@ export class GuestAssessmentService {
   }
   async catalog() {
     const [questions, priorities] = await this.repository.catalog();
-    if (
-      !questions.length ||
-      questions.length > 1000 ||
-      questions.some((q) => !RIASEC_KEYS.includes(q.type as any)) ||
-      priorities.length !== 6 ||
-      new Set(priorities.map((p) => p.type)).size !== 6 ||
-      priorities.some((p) => !RIASEC_KEYS.includes(p.type as any)) ||
-      new Set(priorities.map((p) => p.priority)).size !== 6
-    )
-      throw new BadRequestException(
-        'The assessment question bank or tie priorities are not ready.',
-      );
+    assertReadyQuestionBank(questions, priorities);
     const payload: GuestCatalog = {
       version: 1,
       kind: 'catalog',
