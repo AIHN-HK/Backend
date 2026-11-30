@@ -1,8 +1,10 @@
 import {
   Body,
   Controller,
+  DefaultValuePipe,
   Get,
   Param,
+  ParseBoolPipe,
   ParseIntPipe,
   Put,
   Query,
@@ -25,8 +27,11 @@ export class AdminController {
   ) {
     return { id: user.id, fullname: user.fullname, role: user.role };
   }
-  @Get('overview') overview() {
-    return this.admin.overview();
+  @Get('overview') overview(
+    @Query('hideDemo', new DefaultValuePipe(false), ParseBoolPipe)
+    hideDemo: boolean,
+  ) {
+    return this.admin.overview(hideDemo);
   }
   @Get('students') students(@Query() query: AdminPageDto) {
     return this.admin.students(query);

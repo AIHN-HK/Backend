@@ -13,8 +13,8 @@ export class AdminService {
     private readonly repository: AdminRepository,
     private readonly redis: RedisService,
   ) {}
-  overview() {
-    return this.repository.overview();
+  overview(hideDemo: boolean) {
+    return this.repository.overview(hideDemo);
   }
   students(input: AdminPageDto) {
     return this.repository.students({

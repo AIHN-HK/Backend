@@ -27,8 +27,8 @@ const resultSelect = {
 @Injectable()
 export class AdminRepository {
   constructor(private readonly prisma: PrismaService) {}
-  async overview() {
-    const completed = {
+  async overview(hideDemo: boolean) {
+    const completed: Prisma.AttemptWhereInput = {
       finishAt: { not: null },
       user: { role: 'USER' },
       result: { isNot: null },
@@ -40,7 +40,15 @@ export class AdminRepository {
         this.prisma.chatSession.count({ where: { user: { role: 'USER' } } }),
         this.prisma.question.count({ where: { retiredAt: null } }),
         this.prisma.attempt.findMany({
-          where: completed,
+          where: hideDemo
+            ? {
+                ...completed,
+                user: {
+                  role: 'USER',
+                  NOT: { fullname: { contains: '[DEMO]' } },
+                },
+              }
+            : completed,
           take: 5,
           orderBy: [{ finishAt: 'desc' }, { id: 'desc' }],
           select: {

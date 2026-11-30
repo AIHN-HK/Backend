@@ -45,8 +45,11 @@ export class TestSessionController {
   @ResponseMessage('Session deleted successfully')
   @Roles(UserRole.ADMIN)
   @Delete(':id')
-  async remove(@Param('id', ParseIntPipe) id: number) {
-    return this.sessionService.deleteSession(id);
+  async remove(
+    @Param('id', ParseIntPipe) id: number,
+    @CurrentUser('id') actorId: number,
+  ) {
+    return this.sessionService.deleteSession(id, actorId);
   }
   @ApiQuery({
     name: 'limit',

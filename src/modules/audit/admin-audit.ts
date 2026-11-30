@@ -1,7 +1,8 @@
 import { Prisma } from '@prisma/client';
 
-type Entity = 'Question' | 'Priority' | 'TopCode' | 'Career';
+type Entity = 'Question' | 'Priority' | 'TopCode' | 'Career' | 'Attempt';
 const fields: Record<Entity, string[]> = {
+  Attempt: ['id', 'finishAt'],
   Career: ['id', 'title', 'active', 'revision', 'sourceVersion', 'sourceUrl'],
   Question: ['id', 'content', 'type', 'dimension'],
   Priority: ['id', 'type', 'priority'],

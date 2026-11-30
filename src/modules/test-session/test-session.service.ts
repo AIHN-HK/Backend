@@ -43,13 +43,15 @@ export class TestSessionService {
     return this.sessionRepository.removeDraft(id, userId);
   }
 
-  async deleteSession(id: number) {
+  async deleteSession(id: number, actorId: number) {
     try {
-      await this.sessionRepository.remove(id);
+      await this.sessionRepository.remove(id, actorId);
       return { message: `Session ${id} deleted successfully` };
     } catch (error) {
       if (error.code === 'P2025')
         throw new NotFoundException(`Session with id ${id} not found`);
+      if (error.code === 'P2003')
+        throw new ConflictException('Lần làm bài đang có dữ liệu liên quan.');
       throw error;
     }
   }

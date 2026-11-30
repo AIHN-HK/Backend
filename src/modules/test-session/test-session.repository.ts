@@ -2,6 +2,7 @@ import { ConflictException, Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from 'src/core/database/prisma.service';
 import { assertReadyQuestionBank } from '../assessment';
+import { recordAdminAudit } from '../audit';
 
 @Injectable()
 export class SessionRepository {
@@ -60,9 +61,21 @@ export class SessionRepository {
     });
   }
 
-  async remove(id: number) {
-    return this.prisma.attempt.delete({
-      where: { id },
+  async remove(id: number, actorId: number) {
+    return this.prisma.$transaction(async (tx) => {
+      const attempt = await tx.attempt.delete({
+        where: { id },
+        select: { id: true, finishAt: true },
+      });
+      await recordAdminAudit(
+        tx,
+        actorId,
+        'Attempt',
+        'deleted',
+        String(id),
+        attempt,
+        null,
+      );
     });
   }
 }
