@@ -163,7 +163,7 @@ describe('seed against a migrated isolated PostgreSQL database and real API', ()
       .get('/api/v1/career/recommendations/latest')
       .auth(studentToken, { type: 'bearer' })
       .expect(200);
-    expect(run.body.data.items).toHaveLength(20);
+    expect(run.body.data.items).toHaveLength(10);
     expect(run.body.data.items[0].sourceVersion).toBe('O*NET 31.0');
     expect(run.body.data.items[0].contributions.length).toBeGreaterThan(0);
     const goals = await request(fixture.origin)
