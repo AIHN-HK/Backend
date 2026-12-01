@@ -1,18 +1,27 @@
+x-backend-image: &backend-image
+  image: ${COMPOSE_PROJECT_NAME}-app
+  build:
+    context: .
+    dockerfile: Dockerfile
+
+x-backend-database: &backend-database
+  NODE_ENV: ${NODE_ENV:-production}
+  DATABASE_URL: postgresql://postgres:postgres@postgres:5432/backend_api?schema=public
+
 services:
   postgres:
     image: postgres:16-alpine
-    container_name: backend-api-postgres
     restart: unless-stopped
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres
       POSTGRES_DB: backend_api
     ports:
-      - '127.0.0.1:5432:5432'
+      - '127.0.0.1:${POSTGRES_HOST_PORT:-5432}:5432'
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ['CMD-SHELL', 'pg_isready -U postgres']
+      test: ['CMD-SHELL', 'pg_isready -h 127.0.0.1 -U postgres -d backend_api']
       interval: 10s
       timeout: 5s
       retries: 5
@@ -30,22 +39,31 @@ services:
     image: axllent/mailpit:latest
     profiles: ['local-mail']
     ports:
-      - '127.0.0.1:1025:1025'
-      - '127.0.0.1:8025:8025'
+      - '127.0.0.1:${MAILPIT_SMTP_PORT:-1025}:1025'
+      - '127.0.0.1:${MAILPIT_UI_PORT:-8025}:8025'
+
+  setup:
+    <<: *backend-image
+    restart: 'no'
+    environment:
+      <<: *backend-database
+      SEED_DEMO_PASSWORD: ${SEED_DEMO_PASSWORD:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      disable: true
+    command: ['sh', '-ec', 'pnpm exec prisma migrate deploy && pnpm exec prisma db seed -- --init']
 
   app:
-    build:
-      context: .
-      dockerfile: Dockerfile
-    container_name: backend-api-app
+    <<: *backend-image
     restart: unless-stopped
     ports:
-      - '3000:3000'
+      - '${API_BIND_ADDRESS:-127.0.0.1}:${API_HOST_PORT:-3000}:3000'
     environment:
-      NODE_ENV: ${NODE_ENV:-production}
+      <<: *backend-database
       PORT: 3000
       API_VERSION: v1
-      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/backend_api?schema=public
       JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET}
       JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET}
       JWT_ACCESS_EXPIRATION: 15m
@@ -65,11 +83,10 @@ services:
     volumes:
       - avatar_data:/app/storage
     depends_on:
-      postgres:
-        condition: service_healthy
+      setup:
+        condition: service_completed_successfully
       redis:
         condition: service_healthy
-    command: sh -c "pnpm exec prisma migrate deploy && node dist/src/main"
 
 volumes:
   postgres_data:

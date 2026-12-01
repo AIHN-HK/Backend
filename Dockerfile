@@ -59,4 +59,7 @@ USER nestjs
 
 EXPOSE 3000
 
+HEALTHCHECK --interval=5s --timeout=5s --start-period=20s --retries=6 \
+    CMD ["node", "-e", "fetch('http://127.0.0.1:' + (process.env.PORT || '3000') + '/api/' + (process.env.API_VERSION || 'v1') + '/health/ready', { signal: AbortSignal.timeout(4000) }).then(r => { if (r.status !== 200) process.exitCode = 1; }).catch(() => { process.exitCode = 1; })"]
+
 CMD ["node", "dist/src/main"]
