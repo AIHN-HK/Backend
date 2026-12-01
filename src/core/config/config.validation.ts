@@ -41,6 +41,7 @@ export const configValidationSchema = Joi.object({
   AI_IDLE_TIMEOUT_MS: Joi.number().integer().min(100).default(30000),
   AI_MAX_DURATION_MS: Joi.number().integer().min(100).default(120000),
   CHAT_TURN_LEASE_MS: Joi.number().integer().min(3000).default(600000),
+  CHAT_RETENTION_DAYS: Joi.number().integer().min(1).default(180),
   CORS_ORIGINS: Joi.string().empty('').optional(),
   TRUST_PROXY_HOPS: Joi.number().integer().min(0).default(0),
   LOGIN_MAX_CONCURRENT: Joi.number().integer().min(1).default(20),

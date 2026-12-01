@@ -148,4 +148,19 @@ export class ChatRepository {
       });
     });
   }
+  async deleteSession(sessionId: number) {
+    return this.prisma.chatSession.delete({
+      where: { id: sessionId },
+      select: { id: true },
+    });
+  }
+  async purgeExpiredSessions(cutoff: Date) {
+    const result = await this.prisma.chatSession.deleteMany({
+      where: {
+        createdAt: { lt: cutoff },
+        messages: { none: { createdAt: { gte: cutoff } } },
+      },
+    });
+    return result.count;
+  }
 }

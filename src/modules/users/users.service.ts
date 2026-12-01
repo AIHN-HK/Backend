@@ -1,5 +1,12 @@
-import { Injectable, NotFoundException, Optional } from '@nestjs/common';
+import {
+  Injectable,
+  NotFoundException,
+  Optional,
+  UnauthorizedException,
+} from '@nestjs/common';
+import { compare } from 'bcrypt';
 import { RedisService } from '../../core/redis/redis.service';
+import { AvatarService } from './avatar.service';
 import { UsersRepository } from './users.repository';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { mapUserToProfileDto } from './user.mapper';
@@ -9,6 +16,7 @@ export class UsersService {
   constructor(
     private readonly usersRepository: UsersRepository,
     @Optional() private readonly redisService?: RedisService,
+    @Optional() private readonly avatarService?: AvatarService,
   ) {}
 
   async findById(id: number) {
@@ -47,5 +55,26 @@ export class UsersService {
       if (error.code === 'P2025') throw new NotFoundException('User not found');
       throw error;
     }
+  }
+
+  async deleteAccount(userId: number, password: string) {
+    const user = await this.usersRepository.findById(userId);
+    if (!user) throw new NotFoundException('User not found');
+    const valid = await compare(password, user.password);
+    if (!valid) {
+      throw new UnauthorizedException('Mật khẩu xác nhận không đúng.');
+    }
+    const deleted = await this.usersRepository.deleteAccountData(userId);
+    if (!deleted) throw new NotFoundException('User not found');
+    if (this.redisService) {
+      await this.redisService
+        .del(`user-context-${userId}`)
+        .catch(() => undefined);
+      await this.redisService.del(`user:${userId}`).catch(() => undefined);
+    }
+    if (this.avatarService) {
+      await this.avatarService.remove(userId).catch(() => undefined);
+    }
+    return { deleted: true };
   }
 }
