@@ -2,6 +2,7 @@ import { spawnSync } from 'node:child_process';
 import request = require('supertest');
 import * as bcrypt from 'bcrypt';
 import { LocalBackendFixture } from './support/local-backend-fixture';
+import { readCareerDataset } from '../scripts/import-career-data';
 import { seedDatabase } from '../prisma/seed';
 import { seedReferenceData } from '../prisma/seed-reference';
 import {
@@ -39,7 +40,7 @@ describe('seed against a migrated isolated PostgreSQL database and real API', ()
   });
 
   it('fills an empty DB with real reference data and no accounts by default', async () => {
-    const result = await seedDatabase(fixture.prisma);
+    const result = await seedDatabase(fixture.prisma, { initialOnly: true });
     expect(result.reference).toMatchObject({
       questions: 108,
       questionsAdded: 108,
@@ -51,6 +52,26 @@ describe('seed against a migrated isolated PostgreSQL database and real API', ()
       skills: 35,
       version: 'O*NET 31.0',
     });
+    const translations = await fixture.prisma.career.findMany({
+      select: { id: true, title: true, description: true },
+    });
+    expect(
+      new Map(
+        translations.map(({ id, title, description }) => [
+          id,
+          { title, description },
+        ]),
+      ),
+    ).toEqual(readCareerDataset().localizedCareers);
+    const seeded = await fixture.prisma.career.findUniqueOrThrow({
+      where: { id: '15-1252.00' },
+    });
+    expect(seeded).toMatchObject({
+      title: 'Nhà phát triển phần mềm',
+      sourceVersion: 'O*NET 31.0',
+      sourceUrl: 'https://www.onetonline.org/link/summary/15-1252.00',
+    });
+    expect(seeded.description).toMatch(/phần mềm/i);
     expect(await fixture.prisma.user.count()).toBe(0);
     const catalog = await request(fixture.origin)
       .get('/api/v1/careers?limit=1&page=1')
@@ -60,6 +81,38 @@ describe('seed against a migrated isolated PostgreSQL database and real API', ()
       .get('/api/v1/guest-assessment/catalog')
       .expect(200);
     expect(guest.body.data.questions).toHaveLength(108);
+  });
+
+  it('skips initialized question and career data when repeating setup', async () => {
+    const question = await fixture.prisma.question.findFirstOrThrow();
+    const skill = await fixture.prisma.skill.findFirstOrThrow();
+    await fixture.prisma.question.update({
+      where: { id: question.id },
+      data: { content: 'Edited question' },
+    });
+    await fixture.prisma.skill.update({
+      where: { id: skill.id },
+      data: { name: 'Edited skill' },
+    });
+    try {
+      await expect(
+        seedDatabase(fixture.prisma, { initialOnly: true }),
+      ).resolves.toEqual({ reference: null, careers: null });
+      expect(await fixture.prisma.question.count()).toBe(108);
+      const stored = await fixture.prisma.skill.findUniqueOrThrow({
+        where: { id: skill.id },
+      });
+      expect(stored.name).toBe('Edited skill');
+    } finally {
+      await fixture.prisma.question.update({
+        where: { id: question.id },
+        data: { content: question.content },
+      });
+      await fixture.prisma.skill.update({
+        where: { id: skill.id },
+        data: { name: skill.name },
+      });
+    }
   });
 
   it('repairs partial reference data without replacing edited content or priorities', async () => {

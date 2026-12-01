@@ -210,6 +210,19 @@ describe('career journey against migrated PostgreSQL, Redis, Bull and local AI p
       .auth(access, { type: 'bearer' })
       .expect(200);
     expect(history.body.data.formattedHistory[0].attemptId).toBe(attemptId);
+    const storedAttempt = await fixture.prisma.attempt.findUniqueOrThrow({
+      where: { id: attemptId },
+    });
+    expect(history.body.data.formattedHistory[0].finishAt).toBe(
+      storedAttempt.finishAt.toISOString(),
+    );
+    const analysis = await request(fixture.origin)
+      .get(`/api/v1/result/analyze-result/${attemptId}`)
+      .auth(access, { type: 'bearer' })
+      .expect(200);
+    expect(analysis.body.data.finishAt).toBe(
+      storedAttempt.finishAt.toISOString(),
+    );
   });
   it('persists profile with concurrency control and immutable explained recommendations', async () => {
     const payload = {

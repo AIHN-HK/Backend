@@ -7,11 +7,16 @@ import {
   topCodeProfiles,
 } from './seed-data';
 
-export async function seedReferenceData(db: PrismaClient) {
+export async function seedReferenceData(db: PrismaClient, initialOnly = false) {
   return db.$transaction(
     async (tx) => {
       // Question has no natural unique constraint; serialize seed discovery/insertion.
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(4719032)`;
+      if (
+        initialOnly &&
+        (await tx.question.findFirst({ select: { id: true } }))
+      )
+        return null;
       const priorities = await tx.priority.findMany();
       if (
         priorities.some(
