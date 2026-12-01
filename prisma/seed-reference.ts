@@ -64,16 +64,42 @@ export async function seedReferenceData(db: PrismaClient, initialOnly = false) {
         type: string;
         dimension?: string | null;
       }) => JSON.stringify([q.content, q.type, q.dimension ?? null]);
-      const existing = new Set(
-        (
-          await tx.question.findMany({
-            select: { content: true, type: true, dimension: true },
-          })
-        ).map(identity),
-      );
-      const missing = hollandQuestions.filter(
-        (q) => !existing.has(identity(q)),
-      );
+      const stored = await tx.question.findMany({
+        select: {
+          content: true,
+          type: true,
+          dimension: true,
+          retiredAt: true,
+        },
+      });
+      const existing = new Set(stored.map(identity));
+      const targetByType = new Map<string, number>();
+      for (const q of hollandQuestions) {
+        targetByType.set(q.type, (targetByType.get(q.type) ?? 0) + 1);
+      }
+      const activeByType = new Map<string, number>();
+      for (const q of stored) {
+        if (q.retiredAt === null) {
+          activeByType.set(q.type, (activeByType.get(q.type) ?? 0) + 1);
+        }
+      }
+      // Keep active question counts balanced at 18/type so re-seeding after admin edits
+      // does not re-insert original wording alongside edited questions.
+      const remainingByType = new Map<string, number>();
+      for (const [type, target] of targetByType) {
+        remainingByType.set(
+          type,
+          Math.max(0, target - (activeByType.get(type) ?? 0)),
+        );
+      }
+      const missing: typeof hollandQuestions = [];
+      for (const q of hollandQuestions) {
+        if (existing.has(identity(q))) continue;
+        const left = remainingByType.get(q.type) ?? 0;
+        if (left <= 0) continue;
+        missing.push(q);
+        remainingByType.set(q.type, left - 1);
+      }
       if (missing.length) await tx.question.createMany({ data: missing });
       return {
         questionsAdded: missing.length,
