@@ -1,329 +1,104 @@
 # AIHN Backend API
 
-NestJS backend with TypeScript, PostgreSQL, Prisma, and JWT authentication.
+API NestJS phục vụ Web tư vấn hướng nghiệp AIHN. PostgreSQL lưu tài khoản, bài Holland, danh mục nghề, lượt gợi ý, lộ trình và tin nhắn. Redis phục vụ khóa phân tán và Bull dùng cho hàng đợi chat. Socket.IO truyền trạng thái xử lý và token phản hồi tới Frontend.
 
-Runtime: Node 24 (`.nvmrc`, package engines, Docker and CI) with pnpm from `packageManager`.
+## Yêu cầu
 
-## Isolated integration checks
+- Node.js 24, pnpm 10.33.2.
+- PostgreSQL 16 và Redis 7 cho môi trường cục bộ.
+- Docker và Docker Compose nếu dùng bộ dịch vụ đi kèm.
+- SMTP hoặc Mailpit để thử OTP. AI-service và nhà cung cấp model chỉ cần cho luồng sinh phản hồi tư vấn.
 
-`pnpm run test:e2e` builds and exercises the real app process using a UUID PostgreSQL database and private Redis process. `pnpm run test:backend:live` adds Bull/Socket.IO/local fake AI and transaction fault injection. Both require a local DATABASE_URL with CREATEDB permission and redis-server; they never migrate the application database or call external AI/email. Tests close their own app/Redis/DB resources.
+## Chạy với Docker Compose
 
-For Docker: `docker build -t aihn-backend:technical-local .` then `pnpm run test:docker:local`. The runner migrates an owned UUID DB, probes production readiness/private HTTP and validates SIGTERM shutdown before removing its UUID container. It uses Linux host networking to reach local PostgreSQL/Redis; it never prunes unrelated resources or pushes the image.
+Chạy từ thư mục Backend. Nếu chưa có `.env`, tạo từ cấu hình mẫu.
 
-The live runner has a 180s abort deadline, bounded HTTP/migration waits, and attempts each cleanup operation even after an earlier cleanup failure. `AIHN_SMOKE_FAIL_STARTUP=1` is a fixture-only failure injection used to verify cleanup (expected nonzero exit).
+```sh
+cp -n .env.example .env
+```
 
-`.github/workflows/backend-checks.yml` checks PRs/development branches with pnpm store caching, one Jest worker, PostgreSQL test services, a private redis-server, fake AI and a local Docker image. It has no production secrets, SSH or image push. Deployment remains a separate workflow; adding checks does not configure GitHub branch protection or run a deployment. Optional empty AI_WS_URL/CORS_ORIGINS are treated as unset; production CORS stays closed by default.
+Đặt `JWT_ACCESS_SECRET` và `JWT_REFRESH_SECRET` thành hai chuỗi ngẫu nhiên khác nhau. Cấu hình mẫu đã dùng Mailpit và `NODE_ENV=development`. Nếu dùng `.env` có sẵn, để thử OTP qua Mailpit hãy đặt `MAIL_HOST=mailpit`, `MAIL_PORT=1025`, `MAIL_FROM=no-reply@aihn.test` và để trống `MAIL_USER`, `MAIL_PASS`.
 
-## Quick Start
+```sh
+docker compose --profile local-mail up -d --build --wait
+curl -fsS http://127.0.0.1:3000/api/v1/health/ready
+```
 
-Create an ignored `.env` from `.env.example` if it does not already exist. Check
-`DATABASE_URL`, start PostgreSQL/Redis, and configure SMTP before trying registration.
-Create `aihn_dev` only for a new local installation; keep an existing database.
+Container `setup` chạy migration và khởi tạo bộ đề, dữ liệu nghề nếu các bảng tương ứng còn trống. API chỉ khởi động sau khi setup thành công. `--wait` chờ API qua readiness. API mặc định ở <http://127.0.0.1:3000>, hộp thư Mailpit ở <http://127.0.0.1:8025>. Nếu khởi động lỗi, xem `docker compose logs setup app`.
 
-```bash
+Có thể đổi các cổng máy chủ qua `API_HOST_PORT`, `POSTGRES_HOST_PORT`, `MAILPIT_SMTP_PORT` và `MAILPIT_UI_PORT`. Khi đổi cổng API, cập nhật `VITE_API_ORIGIN` trong Frontend. API mặc định bind loopback để dùng cục bộ hoặc qua Quick Tunnel. `API_BIND_ADDRESS` đổi địa chỉ bind khi cần. Dừng stack cùng Mailpit bằng `docker compose --profile local-mail down`. PostgreSQL và ảnh nằm trong các volume được giữ lại.
+
+Để thêm tài khoản và dữ liệu demo vào DB thử riêng, đặt `SEED_DEMO_PASSWORD` trong `.env` rồi chạy `docker compose run --rm setup pnpm exec prisma db seed -- --demo` sau khi setup xong. Nếu chủ động cần bổ sung bản ghi tham chiếu cho DB đã có dữ liệu, chạy `docker compose run --rm setup pnpm exec prisma db seed`.
+
+## Chạy trực tiếp trên máy
+
+Khởi động PostgreSQL và Redis trên máy rồi tạo cơ sở dữ liệu dev riêng. Sửa `DATABASE_URL`, `REDIS_HOST`, `REDIS_PORT` và các secret trong `.env` theo dịch vụ thực tế. `.env.example` dùng DB `aihn_dev`. Nếu dùng PostgreSQL từ Compose, DB do Compose tạo tên `backend_api`. Redis trong Compose không publish cổng ra máy chủ.
+
+```sh
 pnpm install --frozen-lockfile
-pnpm run setup:demo
+cp -n .env.example .env
+pnpm run setup:dev
 pnpm run start:dev
 ```
 
-`setup:demo` generates Prisma, applies pending migrations and seeds the reference
-data plus the demo journey described below. Use `setup:dev` for reference data
-without demo accounts. Both preserve existing accounts, assessment history,
-and career publication states. The OTP hardening migration invalidates
-old short-lived OTPs; request a new code afterward. Do not use `prisma db push` or
-reset the database to repair a migration mismatch. `/api/v1/health/ready` checks
-required application tables/columns as well as the database connection and Redis.
+`setup:dev` sinh Prisma Client, áp migration và seed dữ liệu tham chiếu. Nếu dùng Mailpit trên máy, thay lệnh chạy API bằng `pnpm run start:dev:mailpit` sau khi khởi động hộp thư. Có thể mở riêng hộp thư bằng `docker compose up -d mailpit`.
 
-The Holland question bank is now included in setup; no separate seed step is
-required for a new database. Starting the server does not automatically reseed it.
+## Dữ liệu và tài khoản thử
 
-### Thử OTP trên localhost với Mailpit
+- Seed tham chiếu dùng dữ liệu trong repo. Bộ Holland có 108 câu, mỗi nhóm RIASEC có 18 câu. Danh mục O\*NET 31.0 gồm 923 nghề và 35 kỹ năng. Nghề được tạo mới dùng tên và mô tả tiếng Việt đối chiếu từ DB AIHN theo mã O\*NET. [Manifest](data/career-manifest.json) · [Bản dịch của seed](data/career-localization.vi.json)
+- Với DB demo riêng, đặt `SEED_DEMO_PASSWORD` trong `.env` rồi chạy `pnpm run setup:demo`. Tài khoản là `student.demo@aihn.test` và `admin.demo@aihn.test`. Dữ liệu mẫu gồm kết quả Holland, gợi ý, lộ trình và hội thoại gắn nhãn demo. Seed demo bị chặn khi `NODE_ENV=production`.
+- Để cấp tài khoản quản trị riêng ở môi trường đã migrate, đặt `BOOTSTRAP_ADMIN_EMAIL`, `BOOTSTRAP_ADMIN_PASSWORD`, `BOOTSTRAP_ADMIN_FULLNAME`, `BOOTSTRAP_ADMIN_YOB` rồi chạy `pnpm run admin:bootstrap`.
+- Với DB đã migrate, dùng `pnpm run seed:dev` hoặc `pnpm run seed:demo` để chạy lại seed tương ứng. Seed tham chiếu bổ sung bản ghi thiếu và giữ nội dung quản trị viên đã chỉnh sửa.
 
-Khi PostgreSQL và Redis local đã sẵn sàng, chạy từ thư mục `Backend`.
+## Dùng API
 
-```bash
-docker compose up -d mailpit
-pnpm run start:dev:mailpit
+```sh
+curl -fsS http://127.0.0.1:3000/api/v1/health
+curl -fsS http://127.0.0.1:3000/api/v1/health/ready
+curl -fsS http://127.0.0.1:3000/api/v1/guest-assessment/catalog
+curl -fsS http://127.0.0.1:3000/api/v1/careers
 ```
 
-Mở trang đăng ký trên web và gửi mã với email thử, ví dụ `student@example.test`.
-Mở hộp thư Mailpit tại <http://127.0.0.1:8025>, lấy mã mới nhất rồi hoàn tất xác thực.
-Mailpit cũng nhận mã cho luồng quên mật khẩu của tài khoản thử đã tạo.
+Swagger tại <http://127.0.0.1:3000/api/docs> và Scalar tại <http://127.0.0.1:3000/api/reference>. Các API được bảo vệ nhận `Authorization: Bearer <access_token>`. Khi làm mới phiên, gửi refresh token tới `POST /api/v1/auth/refresh`.
 
-Lệnh `start:dev:mailpit` dùng SMTP local trong phiên Backend này. Hãy dừng tiến trình
-Backend cũ nếu nó đang chiếm cổng API. Dùng lại `pnpm run start:dev` để gửi qua SMTP
-đã đặt trong `.env`. Dừng hộp thư bằng `docker compose stop mailpit`.
+| Nghiệp vụ | API hoặc kênh chính |
+|---|---|
+| Tài khoản và hồ sơ | `/api/v1/auth/*`, `/api/v1/users/me`, `/api/v1/users/me/avatar` |
+| Bài khách và lưu kết quả | `GET /api/v1/guest-assessment/catalog`, `POST /api/v1/guest-assessment/preview`, `POST /api/v1/guest-assessment/claim` |
+| Bài có tài khoản | `/api/v1/test-session`, `/api/v1/answer/submit-v2`, `/api/v1/result/:attemptId` |
+| Nghề và lộ trình | `/api/v1/careers`, `/api/v1/career/recommendations`, `/api/v1/career/goals` |
+| Chat | Socket.IO cho hỏi, dừng và stream. REST `/api/v1/chat/sessions` và `/api/v1/chat/sessions/:sessionId/messages` cho lịch sử có cursor |
+| Quản trị | `/api/v1/admin/*` và các thao tác Holland yêu cầu vai trò `ADMIN` |
 
-## Initial data and demo login
+Lượt gợi ý mới xếp tối đa 10 nghề theo độ tương đồng RIASEC. Khoảng cách kỹ năng dùng để giải thích và lập nhiệm vụ. Tên và mô tả tiếng Việt trong seed dựa trên dữ liệu tham chiếu nghề O\*NET của Hoa Kỳ.
 
-The seed uses the checked-in source data and does not download a dataset or call
-an email/AI service. `pnpm run setup:dev` initializes:
+## Cấu hình thường dùng
 
-- 923 occupations from the checksum-verified O\*NET 31.0 corpus, 35 skills and
-  occupation/skill relations. Provenance is in `data/career-manifest.json`.
-- The original 108 Vietnamese Holland questions (18 for each R/I/A/S/E/C), six
-  group profiles/descriptions, six tie priorities and the existing Holland cases.
+| Biến | Mục đích |
+|---|---|
+| `DATABASE_URL` | PostgreSQL của đúng môi trường |
+| `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET` | Secret ký JWT. Production cần mỗi chuỗi ít nhất 32 ký tự và hai chuỗi khác nhau |
+| `OTP_HASH_SECRET` | Secret riêng để băm OTP. Nếu bỏ trống, dùng access secret |
+| `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD` | Redis cho API, khóa và hàng đợi Bull |
+| `MAIL_*`, `SENDGRID_API_KEY` | SMTP khi chạy dev, SendGrid trong production |
+| `AI_WS_URL` | Origin WebSocket của AI-service nhìn từ Backend, ví dụ `ws://127.0.0.1:8000` khi cả hai chạy trên máy |
+| `CORS_ORIGINS`, `TRUST_PROXY_HOPS` | Origin Frontend được phép và số proxy tin cậy |
+| `CAREER_IMAGE_DIRECTORY` | Thư mục ảnh nghề. Mặc định `storage/career-images` |
 
-`pnpm run setup:demo` adds these local development accounts:
+Ứng dụng lưu ảnh đại diện trong `storage/avatars`. Khi chạy container, mount `/app/storage` bền vững và cấp quyền ghi cho UID 1001. Sao lưu ảnh nghề cùng PostgreSQL để giữ liên kết tới ảnh đã lưu. Xem [cấu hình mẫu](.env.example) và [schema kiểm tra cấu hình](src/core/config/config.validation.ts).
 
-| Role    | Email                    | Default password |
-| ------- | ------------------------ | ---------------- |
-| Student | `student.demo@aihn.test` | `AihnDemo!2026`  |
-| Admin   | `admin.demo@aihn.test`   | `AihnDemo!2026`  |
+## Kiểm thử và triển khai
 
-The student has a career profile/target, two completed Boolean assessments with
-answers/results/historical snapshots, a saved top-20 recommendation run, a
-roadmap with explicitly labeled demo evidence, and a closed two-message sample
-chat. Assessment scores, recommendation contributions and roadmap tasks are
-computed with the application's existing domain functions. Accounts, roadmap
-evidence and chat text are marked `[DEMO]`; the sample reply is not generated by AI.
-Live Advisor generation still needs the configured AI service.
-
-Demo seeding is disabled when `NODE_ENV=production`. Optionally set
-`SEED_DEMO_PASSWORD` in your ignored `.env` before the first demo seed (12+
-characters, at most 72 UTF-8 bytes). Seed output never prints that password.
-The seeder does not replace existing passwords/roles and refuses a conflicting
-reserved demo email; supply the original demo password when rerunning a database
-that was created with a custom one.
-
-For an already migrated database:
-
-```bash
-pnpm run seed:dev    # Reference data only
-pnpm run seed:demo   # Reference data plus the opt-in demo journey
+```sh
+pnpm run check
+pnpm run test:e2e
+bash test/deploy-vps.test.sh
 ```
 
-Rerunning does not duplicate questions, accounts, attempts, recommendations,
-goals or sample chats. Reference rows are inserted when missing; existing Holland
-content/priorities and demo profile/task edits are preserved. Questions are matched
-by content, RIASEC type and dimension: missing canonical questions are appended,
-while custom questions are retained. The career importer inserts missing
-occupations and preserves edits to existing career records. No database reset is used.
+`check` chạy typecheck, lint, kiểm tra kiến trúc, unit test và build. `test:e2e` cần PostgreSQL local với quyền `CREATEDB` và `redis-server`. Fixture tạo database UUID và Redis riêng. Lệnh kiểm tra deploy dùng Docker giả lập.
 
-Prisma's integrated seed command uses the compiled entrypoint in this repository:
+Workflow VPS dùng digest của image GHCR và xác minh revision qua endpoint readiness. Đặt `PUBLIC_API_ORIGIN` để kiểm tra thêm qua proxy HTTPS. Sau khi đã thử migration, kiểm tra tương thích DB trước khi khởi động image cũ. Key nhà cung cấp AI được cấu hình tại bridge. [Workflow VPS](.github/workflows/deploy-server-docker.yml)
 
-```bash
-pnpm run build
-pnpm exec prisma db seed          # Reference data only
-pnpm exec prisma db seed -- --demo
-```
+Mã nguồn tổ chức trong `src/core/` và `src/modules/`. Schema và migration nằm ở `prisma/`. Dữ liệu tham chiếu nằm ở `data/`.
 
-The seed itself requires PostgreSQL, not a running API or Redis. Application
-runtime and the integration checks still require Redis. `pnpm run test:seed`
-builds the code and verifies initial data, partial repair, repeat/concurrent runs,
-real login/read APIs and the setup/compiled-seed commands in an owned disposable
-database. Like the other integration checks, it needs local `DATABASE_URL` with
-CREATEDB permission and `redis-server`; it does not seed the application DB.
-
-## URLs
-
-- API: http://localhost:3000/api/v1
-- Swagger: http://localhost:3000/api/docs
-- Scalar: http://localhost:3000/api/reference
-
-## Features
-
-- JWT auth (access + refresh tokens)
-- Swagger + Scalar API docs
-- Global error handling & validation
-- Request logging
-- Docker support
-
-## Commands
-
-```bash
-pnpm run start:dev       # Development
-pnpm run setup:dev       # Apply schema and seed all reference data
-pnpm run setup:demo      # Apply schema, reference data and demo accounts/journey
-pnpm run seed:demo       # Seed an already migrated development DB
-pnpm run test:seed       # Isolated DB/API seed acceptance checks
-pnpm run build           # Build
-pnpm exec prisma studio       # Database GUI
-pnpm exec prisma migrate dev  # Migrations
-pnpm run test            # Tests
-pnpm run check           # Typecheck, read-only lint, all unit/HTTP contract tests, build
-pnpm run test:backend:live # Isolated local PostgreSQL/Redis/Bull/Socket.IO smoke
-```
-
-## Environment
-
-Copy `.env.example` to `.env`:
-
-```env
-DATABASE_URL="postgresql://postgres:postgres@localhost:5432/aihn_dev?schema=public"
-JWT_ACCESS_SECRET=your-secret
-JWT_REFRESH_SECRET=your-refresh-secret
-```
-
-Use pnpm and `pnpm-lock.yaml` as the dependency source of truth. `lint` checks;
-`lint:fix` edits. `start:prod` starts the built `dist/src/main` entrypoint.
-
-Additional connection settings belong in your ignored `.env` or deployment environment:
-
-```env
-REDIS_HOST=localhost
-REDIS_PORT=6379
-REDIS_PASSWORD=
-# Base URL; the client appends /ws/chat/:sessionId. Unset disables AI turns explicitly.
-AI_WS_URL=wss://your-ai-host.example
-AI_CONNECT_TIMEOUT_MS=10000
-AI_IDLE_TIMEOUT_MS=30000
-AI_MAX_DURATION_MS=120000
-CHAT_TURN_LEASE_MS=600000
-CORS_ORIGINS=http://localhost:5173
-TRUST_PROXY_HOPS=0
-```
-
-Redis locks and Bull require Redis; optional read caches fall back to PostgreSQL.
-HTTP and Socket.IO use the configured origin list; production without a list
-does not enable cross-origin access. Set trusted proxy hops for your deployment.
-`GET /api/v1/health` is liveness; `/health/ready` checks PostgreSQL application
-tables/columns and Redis with a timeout. A reachable but outdated DB is not ready.
-
-Apply migrations before running this version: `AdminAuditLog` is required by
-authenticated admin mutations. Audit and the associated mutation commit together.
-The migration was verified against an isolated local test database; the live smoke
-creates and drops its own database and starts/stops its own password-protected Redis
-and local fake AI. It requires local PostgreSQL credentials with CREATE DATABASE
-permission and `redis-server`. It does not call the external AI service.
-
-Both submit routes use binary scoring. `submit-v2` requires actual JSON booleans;
-legacy `submit` accepts only answerValue 0/1. Answers/result/snapshot/completion are
-atomic. History reads current DB data with limit 1–50 (default 10) and paired cursors.
-
-Chat queue jobs are tied to the authenticated owner and a turn ID. One turn may be
-queued/active per session; additional asks return `CHAT_BUSY`. Tokens and end events
-include turnId; `answer_end.status` is completed/failed/cancelled. Failures also emit
-`answer_error`. Failed jobs are retained for inspection and have no automatic retry;
-inspect history before resending. Stalled-job recovery is also disabled: a worker
-crash marks the uncertain job failed rather than contacting AI again. Cancelling discards an unfinished assistant reply
-and preserves pending history. Queue/gateway run in the same Nest process; this change
-does not configure a Socket.IO adapter for a separate multi-process worker topology.
-
-`test/app.e2e-spec.ts` exercises the built app and includes a missing-OTP-column
-readiness regression against an isolated database. `pnpm run test:web:browser`
-requires sibling `Frontend` dependencies and Playwright Chromium. It exercises real
-registration/SMTP OTP, password recovery/reset, login, the 108-question flow, and
-user/admin screens at four viewport widths. Its SMTP capture is local; it sends no
-external email. The runner stores screenshots and a JSON audit in its UUID directory.
-
-## Project Structure
-
-```
-src/
-├── core/       # Config, guards, filters, interceptors
-├── modules/    # Auth, users, health
-├── app.module.ts
-└── main.ts
-```
-
-## API Examples
-
-### Register
-
-Use your own email address in both requests. Read the six-digit code from its inbox.
-
-```bash
-curl -X POST http://localhost:3000/api/v1/auth/register/send-otp \
-  -H "Content-Type: application/json" \
-  -d '{"email":"your-address@example.com"}'
-
-curl -X POST http://localhost:3000/api/v1/auth/register \
-  -H "Content-Type: application/json" \
-  -d '{"email":"your-address@example.com","password":"replace-this-password","fullname":"Your name","phone":"0901234567","yob":"2008-01-01","otpCode":"REPLACE_WITH_6_DIGIT_CODE"}'
-```
-
-### Login
-
-```bash
-curl -X POST http://localhost:3000/api/v1/auth/login \
-  -H "Content-Type: application/json" \
-  -d '{"email":"test@example.com","password":"password123"}'
-```
-
-### Get Profile
-
-```bash
-curl http://localhost:3000/api/v1/users/me \
-  -H "Authorization: Bearer YOUR_TOKEN"
-```
-
-## Endpoints
-
-**Public:**
-
-- `POST /api/v1/auth/register` - Register
-- `POST /api/v1/auth/login` - Login
-- `POST /api/v1/auth/refresh` - Refresh token
-- `GET /api/v1/health` - Health check
-
-**Protected (JWT required):**
-
-- `POST /api/v1/auth/logout` - Logout
-- `GET /api/v1/users/me` - Get profile
-- `PATCH /api/v1/users/me` - Update profile
-- `GET /api/v1/users/:id` - Get user
-
-## Docker
-
-```bash
-docker-compose up -d    # Start
-docker-compose logs -f  # Logs
-docker-compose down     # Stop
-```
-
-## Troubleshooting
-
-**Database error:** `brew services start postgresql@14`
-
-**Port in use:** `lsof -ti:3000 | xargs kill -9`
-
-**Prisma error:** `pnpm exec prisma generate`
-
-## Tech Stack
-
-- NestJS 11
-- TypeScript
-- PostgreSQL
-- Prisma ORM
-- JWT + Passport
-- Swagger + Scalar
-
-# Technical module conventions
-
-Cross-module source imports use `src/modules/<module>/index.ts` (relative imports to the same entrypoint also work). Each index exports only its intended public providers/types. Repository exports are intentional use-case interfaces; controllers and DTO implementations stay internal. Tests may use internal seams.
-
-`core` contains shared infrastructure and identity primitives and never imports business modules. `modules/assessment/domain` contains pure scoring/RIASEC code. Audit projections and TransactionClient-based writes belong to `modules/audit`. ChatRepository and AdminRepository own their persistence transactions; cache cleanup follows commit and is best effort. Do not retry an AI turn or split audit/checkpoint writes from their transaction.
-
-`pnpm run check` runs normal typecheck, scoped strict typecheck, the dependency gate, lint, tests and build. `pnpm run check:architecture` resolves aliases/relative imports/re-exports through TypeScript and checks actual emitted JS for runtime cycles; erased/type-only cycles are reported separately. Dynamic computed dependencies fail the gate. It covers non-spec TypeScript source in `src`, with no dependency exceptions. The checker emits to memory.
-
-`pnpm run typecheck:strict` enables noImplicitAny/strictNullChecks for the refactored assessment/audit/admin/chat source and its full imported dependency closure. Other root files and tests retain the baseline typecheck settings; the repository is not globally strict. Explicit any is forbidden by lint in those refactored modules except specs. strictBindCallApply, casing and switch-fallthrough checks apply globally.
-
-# Ảnh đại diện local
-
-Màn `/career-profile` cho phép chọn, xem trước và chủ động lưu ảnh đại diện.
-`PUT /api/v1/users/me/avatar` nhận multipart field `avatar`; `GET` cùng URL trả ảnh
-WebP của tài khoản JWT hiện tại, hoặc 404 khi chưa có ảnh. Cả hai yêu cầu đăng nhập;
-không nhận userId/đường dẫn từ client và không phục vụ công khai thư mục storage.
-
-Chấp nhận JPG/PNG/WebP tĩnh, tối đa 5 MiB và 16 triệu pixel đầu vào. Server giải mã,
-xoay theo hướng ảnh rồi căn giữa 512×512, xuất WebP đã bỏ metadata. File lưu tại
-`storage/avatars/<userId>.webp` tính từ thư mục làm việc Backend; local là
-`/home/hoang/do-an/Backend/storage/avatars`. Thay ảnh dùng file tạm và atomic rename
-để giữ ảnh cũ nếu ghi thất bại. Không cần migration DB. Ảnh upload được ignore khỏi
-Git và Docker build context; khi chạy container cần mount volume bền vững tại
-`/app/storage` với quyền ghi cho UID1001 để giữ ảnh qua lần tạo lại container.
-
-Ảnh nghề được lưu dưới `storage/career-images` hoặc thư mục cấu hình bằng
-`CAREER_IMAGE_DIRECTORY`. Sao lưu và khôi phục thư mục ảnh cùng bản sao PostgreSQL,
-vì bảng `Career` giữ khóa của ảnh. Với Docker Compose, thư mục mặc định nằm trên
-volume `/app/storage` hiện có.
-
-Ảnh mới chỉ được lưu khi bấm **Lưu ảnh đại diện**, độc lập với **Lưu cập nhật** của
-các trường hồ sơ. Khi timeout/kết quả chưa rõ, kiểm tra ảnh đã lưu trước khi thử lại.
-
-Kiểm tra: `pnpm run test:profile` (bao gồm upload, định dạng/dung lượng, ownership,
-ảnh lỗi/ảnh động/pixel quá lớn, normalize và disk persistence).
-Tham khảo [NestJS uploads](https://docs.nestjs.com/techniques/file-upload),
-[Sharp input limits](https://sharp.pixelplumbing.com/api-constructor/) và
-[Sharp resize](https://sharp.pixelplumbing.com/api-resize/).
+[Kiến trúc và cách tính gợi ý nghề](docs/career-platform-v2-architecture.md) · [Biên bản kiểm tra luồng khách](docs/guest-assessment-G04.md)
