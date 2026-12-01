@@ -23,6 +23,7 @@ case "$1 $2" in
     case "${*: -1}" in
       status) [[ "$MOCK_SCENARIO" != migration-* ]] ;;
       deploy) [[ "$MOCK_SCENARIO" != migration-error ]] ;;
+      --init) true ;;
     esac ;;
   'exec aihn-backend')
     [[ "$*" == *127.0.0.1* || "$MOCK_SCENARIO" == success ]] ;;
@@ -44,6 +45,7 @@ assert_absent() {
 export MOCK_SCENARIO=success
 bash "$script" >/dev/null
 grep -Fq 'rm aihn-backend-previous-90-1' "$DOCKER_LOG"
+grep -Fq 'node dist/seed/prisma/seed.js --init' "$DOCKER_LOG"
 assert_absent -F 'prisma migrate deploy'
 
 : > "$DOCKER_LOG"
