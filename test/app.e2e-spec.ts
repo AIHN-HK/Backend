@@ -4,7 +4,10 @@ import { LocalBackendFixture } from './support/local-backend-fixture';
 
 jest.setTimeout(120000);
 describe('built AppModule HTTP contract with isolated DB/Redis', () => {
-  const fixture = new LocalBackendFixture();
+  const revision = 'a'.repeat(40);
+  const fixture = new LocalBackendFixture(undefined, {
+    APP_REVISION: revision,
+  });
   let token: string;
   let ownerId: number;
   let otherSession: number;
@@ -47,10 +50,14 @@ describe('built AppModule HTTP contract with isolated DB/Redis', () => {
       .expect(200);
     expect(live.body.data.status).toBe('ok');
     expect(live.headers['x-request-id']).toBeTruthy();
+    expect(live.headers['x-content-type-options']).toBe('nosniff');
+    expect(live.headers['x-frame-options']).toBe('DENY');
     const ready = await request(fixture.origin)
       .get('/api/v1/health/ready')
       .timeout(5000)
       .expect(200);
+    expect(ready.headers['cache-control']).toBe('no-store');
+    expect(ready.headers['x-aihn-revision']).toBe(revision);
     expect(ready.body.data).toEqual({
       status: 'ready',
       checks: { database: true, redis: true },

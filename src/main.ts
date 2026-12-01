@@ -7,6 +7,7 @@ import { apiReference } from '@scalar/nestjs-api-reference';
 import * as cookieParser from 'cookie-parser';
 import { NestExpressApplication } from '@nestjs/platform-express/interfaces/nest-express-application.interface';
 import * as compression from 'compression';
+import type { NextFunction, Request, Response } from 'express';
 import { allowedOrigins } from './core/config/cors.options';
 
 async function bootstrap() {
@@ -17,9 +18,20 @@ async function bootstrap() {
   const port = configService.get<number>('PORT', 3000);
   const apiVersion = configService.get<string>('API_VERSION', 'v1');
   const nodeEnv = configService.get<string>('NODE_ENV', 'development');
+  const revision = configService.get<string>('APP_REVISION');
   app.set('trust proxy', configService.get<number>('TRUST_PROXY_HOPS', 0));
   app.enableShutdownHooks();
   app.setGlobalPrefix(`api/${apiVersion}`);
+  app.use((request: Request, response: Response, next: NextFunction) => {
+    response.setHeader('X-Content-Type-Options', 'nosniff');
+    response.setHeader('X-Frame-Options', 'DENY');
+    response.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    if (request.path === `/api/${apiVersion}/health/ready`) {
+      response.setHeader('Cache-Control', 'no-store');
+      if (revision) response.setHeader('X-AIHN-Revision', revision);
+    }
+    next();
+  });
 
   const config = new DocumentBuilder()
     .setTitle('AIHN Backend API')

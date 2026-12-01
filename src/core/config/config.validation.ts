@@ -6,6 +6,10 @@ export const configValidationSchema = Joi.object({
     .default('development'),
   PORT: Joi.number().default(3000),
   API_VERSION: Joi.string().default('v1'),
+  APP_REVISION: Joi.string()
+    .empty('')
+    .pattern(/^[a-f0-9]{40}$/)
+    .optional(),
   DATABASE_URL: Joi.string().required(),
   JWT_ACCESS_SECRET: Joi.string()
     .when('NODE_ENV', { is: 'production', then: Joi.string().min(32) })

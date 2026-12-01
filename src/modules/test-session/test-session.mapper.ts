@@ -9,7 +9,7 @@ export function mapAttemptToHistoryItem(
 ): HistoryItemDto {
   return {
     attemptId: attempt.id,
-    finishAt: attempt.finishAt.toLocaleDateString('vi-VN'),
+    finishAt: attempt.finishAt.toISOString(),
     analyzeType: meta.type,
     primaryAnalyze: analyzeData,
   };

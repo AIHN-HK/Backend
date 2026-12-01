@@ -46,7 +46,7 @@ export class ResultService {
     if (!result.attempt.finishAt) throw new Error('Attempt unfinished');
     return {
       analyzeResult,
-      finishAt: result.attempt.finishAt.toLocaleDateString('vi-VN'),
+      finishAt: result.attempt.finishAt.toISOString(),
     };
   }
   async Getsnapshot(attemptId: number, userId: number) {
