@@ -20,7 +20,7 @@ import { UsersService } from './users.service';
 import { DeleteAccountDto } from './dto/delete-account.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { CurrentUser } from '../../core/decorators/current-user.decorator';
-import { SkipThrottle } from '@nestjs/throttler';
+import { SkipThrottle, Throttle } from '@nestjs/throttler';
 
 @ApiTags('users')
 @ApiBearerAuth('JWT-auth')
@@ -58,6 +58,7 @@ export class UsersController {
 
   @Delete('me')
   @HttpCode(HttpStatus.OK)
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
   @ApiOperation({ summary: 'Delete current user account and personal data' })
   @ApiResponse({ status: 200, description: 'Account deleted successfully' })
   @ApiResponse({ status: 401, description: 'Unauthorized or invalid password' })

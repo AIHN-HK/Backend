@@ -11,25 +11,32 @@ export function otpDigest(email: string, code: string, type: string): string {
     .digest('hex');
 }
 
-/** Increment outside the business transaction so rejected guesses stay counted. */
+/** Increment failed attempts only on invalid guesses so valid 2-step OTP flows stay usable. */
 export async function checkOtpProof(
   prisma: Pick<PrismaClient, 'otp'>,
   email: string,
   code: string,
   type: OtpType,
 ): Promise<number> {
-  const otp = await prisma.otp.findFirst({ where: { email, type } });
-  if (!otp) throw new UnauthorizedException('Invalid or expired OTP');
-  const claimed = await prisma.otp.updateMany({
-    where: {
-      id: otp.id,
-      used: false,
-      expiresAt: { gt: new Date() },
-      failedAttempts: { lt: 5 },
-    },
-    data: { failedAttempts: { increment: 1 } },
+  const normalizedEmail = email.trim().toLowerCase();
+  const now = new Date();
+  const otp = await prisma.otp.findFirst({
+    where: { email: normalizedEmail, type },
   });
-  if (claimed.count !== 1 || otp.code !== otpDigest(email, code, type))
+  if (!otp || otp.used || otp.expiresAt <= now || otp.failedAttempts >= 5) {
     throw new UnauthorizedException('Invalid or expired OTP');
+  }
+  if (otp.code !== otpDigest(normalizedEmail, code, type)) {
+    await prisma.otp.updateMany({
+      where: {
+        id: otp.id,
+        used: false,
+        expiresAt: { gt: now },
+        failedAttempts: { lt: 5 },
+      },
+      data: { failedAttempts: { increment: 1 } },
+    });
+    throw new UnauthorizedException('Invalid or expired OTP');
+  }
   return otp.id;
 }
