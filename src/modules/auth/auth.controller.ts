@@ -102,6 +102,7 @@ export class AuthController {
   @Public()
   @ApiBearerAuth('JWT-auth')
   @UseGuards(RefreshJwtGuard)
+  @Throttle({ default: { limit: 30, ttl: 60000 } })
   @Post('refresh')
   @HttpCode(HttpStatus.OK)
   async refresh(

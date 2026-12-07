@@ -53,4 +53,12 @@ export class AvatarService {
     }
     return { saved: true };
   }
+
+  async remove(userId: number): Promise<void> {
+    await unlink(this.filename(userId)).catch(
+      (error: NodeJS.ErrnoException) => {
+        if (error.code !== 'ENOENT') throw error;
+      },
+    );
+  }
 }

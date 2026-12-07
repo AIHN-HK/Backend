@@ -88,6 +88,7 @@ export class CareerProgressRepository {
     revision: number,
     evidence: Prisma.InputJsonValue,
     tasks: PlannedTask[],
+    title?: string,
   ) {
     return this.db.$transaction(async (tx) => {
       const goal = await tx.careerGoal.findFirst({
@@ -97,7 +98,11 @@ export class CareerProgressRepository {
       if (!goal) throw new NotFoundException('Goal not found');
       const changed = await tx.careerGoal.updateMany({
         where: { id: goalId, userId, revision },
-        data: { evidence, revision: { increment: 1 } },
+        data: {
+          evidence,
+          ...(title ? { title } : {}),
+          revision: { increment: 1 },
+        },
       });
       if (changed.count !== 1)
         throw new ConflictException('Goal changed; reload before regenerating');
@@ -112,22 +117,26 @@ export class CareerProgressRepository {
         return {
           ...t,
           id: old?.id,
-          done: old?.title === t.title && old.phase === t.phase && old.done,
+          done: Boolean(old && old.phase === t.phase && old.done),
           evidence: old?.evidence ?? '',
+          obsolete: false,
         };
       });
       for (const old of retained)
         if (!next.some((t) => t.id === old.id))
-          next.push({ ...old, position: next.length });
+          next.push({ ...old, obsolete: true });
+      next.sort((a, b) => a.phase - b.phase || a.position - b.position);
       const firstIncomplete = next.reduce(
-        (phase, task) => (task.done ? phase : Math.min(phase, task.phase)),
+        (phase, task) =>
+          task.done || task.obsolete ? phase : Math.min(phase, task.phase),
         Infinity,
       );
       await tx.goalTask.deleteMany({ where: { goalId } });
       await tx.goalTask.createMany({
-        data: next.map((task) => ({
+        data: next.map(({ obsolete, ...task }, position) => ({
           ...task,
-          done: task.done && task.phase <= firstIncomplete,
+          position,
+          done: task.done && (obsolete || task.phase <= firstIncomplete),
           goalId,
         })),
       });

@@ -38,7 +38,7 @@ describe('assessment domain invariants', () => {
       }),
     ).toEqual({ type: 'ALL_HIGH', condition: 'ALL_HIGH' });
   });
-  it.each([3, 6])('classifies inclusive low boundary %i', (score) => {
+  it.each([0, 2, 3, 6])('classifies inclusive low boundary %i', (score) => {
     expect(
       analyzeRiasec('RIA', {
         R: score,

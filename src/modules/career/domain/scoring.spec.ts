@@ -49,6 +49,32 @@ it('keeps unknown skill ratings distinct from zero and caps surplus skills', () 
     ).components.skills,
   ).toBe(100);
 });
+it('orders deficient skills first, then unrated skills by importance, then mastered skills', () => {
+  const gaps = skillGaps(
+    [
+      { skillId: 'mastered', importance: 5, level: 3 },
+      { skillId: 'unrated-low', importance: 2, level: 4 },
+      { skillId: 'unrated-high', importance: 4.5, level: 3.5 },
+      { skillId: 'gap-small', importance: 2, level: 4 },
+      { skillId: 'gap-big', importance: 4, level: 4 },
+    ],
+    {
+      skills: [
+        { skillId: 'mastered', level: 5 },
+        { skillId: 'gap-small', level: 3 },
+        { skillId: 'gap-big', level: 1 },
+      ],
+      interests: null,
+    },
+  );
+  expect(gaps.map((g) => g.skillId)).toEqual([
+    'gap-big',
+    'gap-small',
+    'unrated-high',
+    'unrated-low',
+    'mastered',
+  ]);
+});
 it('renormalizes missing signals and decomposes every ranking score exactly', () => {
   const result = scoreCareer(riasec, { skills: [], interests: null }, career);
   expect(result.score).toBeCloseTo(100);

@@ -1,4 +1,5 @@
 import { JwtService } from '@nestjs/jwt';
+import * as bcrypt from 'bcrypt';
 import request = require('supertest');
 import { LocalBackendFixture } from './support/local-backend-fixture';
 
@@ -169,5 +170,65 @@ describe('built AppModule HTTP contract with isolated DB/Redis', () => {
       .auth(token, { type: 'bearer' })
       .query({ cursor: 'invalid' })
       .expect(400);
+
+    await api
+      .delete(`/api/v1/chat/sessions/${otherSession}`)
+      .auth(token, { type: 'bearer' })
+      .expect(403);
+    await api
+      .delete(`/api/v1/chat/sessions/${sessionId}`)
+      .auth(token, { type: 'bearer' })
+      .expect(200);
+    expect(
+      await fixture.prisma.chatSession.findUnique({ where: { id: sessionId } }),
+    ).toBeNull();
+  });
+
+  it('deletes current user account and personal data after password confirmation', async () => {
+    const disposable = await fixture.prisma.user.create({
+      data: {
+        email: 'delete-me@example.test',
+        fullname: 'Delete Me',
+        password: await bcrypt.hash('DeletePass123!', 4),
+        yob: new Date('2009-01-01'),
+      },
+    });
+    const disposableToken = new JwtService({ secret: fixture.secret }).sign({
+      userId: disposable.id,
+    });
+    const attempt = await fixture.prisma.attempt.create({
+      data: { userId: disposable.id, totalQuestions: 108 },
+    });
+    await fixture.prisma.chatSession.create({
+      data: {
+        userId: disposable.id,
+        attemptId: attempt.id,
+        socketId: 'disposable',
+      },
+    });
+    const api = request(fixture.origin);
+    await api
+      .delete('/api/v1/users/me')
+      .auth(disposableToken, { type: 'bearer' })
+      .send({ password: 'WrongPassword1!' })
+      .expect(401);
+    await api
+      .delete('/api/v1/users/me')
+      .auth(disposableToken, { type: 'bearer' })
+      .send({ password: 'DeletePass123!' })
+      .expect(200);
+    expect(
+      await fixture.prisma.user.findUnique({ where: { id: disposable.id } }),
+    ).toBeNull();
+    expect(
+      await fixture.prisma.attempt.findMany({
+        where: { userId: disposable.id },
+      }),
+    ).toHaveLength(0);
+    expect(
+      await fixture.prisma.chatSession.findMany({
+        where: { userId: disposable.id },
+      }),
+    ).toHaveLength(0);
   });
 });

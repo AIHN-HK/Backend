@@ -1,7 +1,10 @@
 import {
   BadRequestException,
   Controller,
+  Delete,
   Get,
+  HttpCode,
+  HttpStatus,
   Param,
   ParseIntPipe,
   Query,
@@ -58,5 +61,14 @@ export class ChatController {
       await this.chatService.getMessage(sessionId, userId, parseCursor(cursor)),
       response,
     );
+  }
+
+  @Delete('sessions/:sessionId')
+  @HttpCode(HttpStatus.OK)
+  async deleteSession(
+    @Param('sessionId', ParseIntPipe) sessionId: number,
+    @CurrentUser('id') userId: number,
+  ) {
+    return this.chatService.deleteSession(sessionId, userId);
   }
 }

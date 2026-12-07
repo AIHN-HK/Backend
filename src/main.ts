@@ -19,6 +19,7 @@ async function bootstrap() {
   const apiVersion = configService.get<string>('API_VERSION', 'v1');
   const nodeEnv = configService.get<string>('NODE_ENV', 'development');
   const revision = configService.get<string>('APP_REVISION');
+  app.disable('x-powered-by');
   app.set('trust proxy', configService.get<number>('TRUST_PROXY_HOPS', 0));
   app.enableShutdownHooks();
   app.setGlobalPrefix(`api/${apiVersion}`);
@@ -33,35 +34,6 @@ async function bootstrap() {
     next();
   });
 
-  const config = new DocumentBuilder()
-    .setTitle('AIHN Backend API')
-    .setDescription(
-      'Production-ready NestJS backend with JWT authentication, PostgreSQL, and Prisma ORM',
-    )
-    .setVersion('1.0')
-    .addBearerAuth(
-      {
-        type: 'http',
-        scheme: 'bearer',
-        bearerFormat: 'JWT',
-        name: 'JWT',
-        description: 'Enter JWT token',
-        in: 'header',
-      },
-      'JWT-auth',
-    )
-    .addTag('auth', 'Authentication endpoints')
-    .addTag('users', 'User management endpoints')
-    .addTag('health', 'Health check endpoints')
-    .build();
-
-  const document = SwaggerModule.createDocument(app, config);
-
-  SwaggerModule.setup('api/docs', app, document, {
-    customSiteTitle: 'AIHN API Docs',
-    customfavIcon: 'https://nestjs.com/img/logo-small.svg',
-    customCss: '.swagger-ui .topbar { display: none }',
-  });
   app.enableCors({
     origin: allowedOrigins(
       configService.get<string>('CORS_ORIGINS'),
@@ -73,15 +45,46 @@ async function bootstrap() {
   });
 
   app.use(cookieParser());
-  app.use(
-    '/api/reference',
-    apiReference({
-      spec: {
-        content: document,
-      },
-      theme: 'purple',
-    }),
-  );
+  if (nodeEnv !== 'production') {
+    const config = new DocumentBuilder()
+      .setTitle('AIHN Backend API')
+      .setDescription(
+        'Production-ready NestJS backend with JWT authentication, PostgreSQL, and Prisma ORM',
+      )
+      .setVersion('1.0')
+      .addBearerAuth(
+        {
+          type: 'http',
+          scheme: 'bearer',
+          bearerFormat: 'JWT',
+          name: 'JWT',
+          description: 'Enter JWT token',
+          in: 'header',
+        },
+        'JWT-auth',
+      )
+      .addTag('auth', 'Authentication endpoints')
+      .addTag('users', 'User management endpoints')
+      .addTag('health', 'Health check endpoints')
+      .build();
+
+    const document = SwaggerModule.createDocument(app, config);
+
+    SwaggerModule.setup('api/docs', app, document, {
+      customSiteTitle: 'AIHN API Docs',
+      customfavIcon: 'https://nestjs.com/img/logo-small.svg',
+      customCss: '.swagger-ui .topbar { display: none }',
+    });
+    app.use(
+      '/api/reference',
+      apiReference({
+        spec: {
+          content: document,
+        },
+        theme: 'purple',
+      }),
+    );
+  }
   app.use(
     compression({
       level: 6,

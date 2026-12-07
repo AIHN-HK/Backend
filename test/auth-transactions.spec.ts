@@ -159,6 +159,39 @@ describe('atomic auth writes', () => {
     ).rejects.toMatchObject({ status: 401 });
     expect(d.state().users[0].password).toBe('new-hash');
   });
+  it('allows valid verify-then-reset on the 5th attempt after 4 wrong guesses', async () => {
+    const d = database();
+    d.state().otp[0].type = OtpType.FORGOT_PASSWORD;
+    d.state().otp[0].code = otpDigest(
+      'a@example.test',
+      '123456',
+      OtpType.FORGOT_PASSWORD,
+    );
+    d.state().users = [{ id: 1, password: 'old' }];
+    const otpRepo = new OtpRepository(d.db);
+    const authRepo: any = new AuthRepository(d.db);
+    for (let i = 0; i < 4; i++) {
+      await expect(
+        otpRepo.verifyProof(
+          'a@example.test',
+          '000000',
+          OtpType.FORGOT_PASSWORD,
+        ),
+      ).rejects.toMatchObject({ status: 401 });
+    }
+    expect(d.state().otp[0].failedAttempts).toBe(4);
+    await expect(
+      otpRepo.verifyProof('a@example.test', '123456', OtpType.FORGOT_PASSWORD),
+    ).resolves.toBe(1);
+    expect(d.state().otp[0].failedAttempts).toBe(4);
+    await authRepo.resetPasswordWithOtp(
+      1,
+      'a@example.test',
+      '123456',
+      'new-hash',
+    );
+    expect(d.state().users[0].password).toBe('new-hash');
+  });
   it('caps guesses across callers and keeps failures committed', async () => {
     const d = database();
     const r = new AuthRepository(d.db);
@@ -228,6 +261,9 @@ describe('atomic auth writes', () => {
     await expect(
       repository.issueOtp(next, async () => {
         await expect(
+          repository.verifyProof(email, '000000', type),
+        ).rejects.toMatchObject({ status: 401 });
+        await expect(
           repository.verifyProof(email, '123456', type),
         ).resolves.toBe(1);
         throw new Error('Mail provider timed out');
@@ -237,6 +273,7 @@ describe('atomic auth writes', () => {
     await expect(repository.verifyProof(email, '123456', type)).resolves.toBe(
       1,
     );
+    expect(d.state().otp[0].failedAttempts).toBe(1);
     const sendAgain = jest.fn(async () => {});
     await expect(repository.issueOtp(next, sendAgain)).rejects.toMatchObject({
       status: 429,

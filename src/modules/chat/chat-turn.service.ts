@@ -39,6 +39,14 @@ export class ChatTurnService {
     return Number(count) <= 30;
   }
 
+  async refundDailyQuota(userId: number) {
+    await this.redis.eval(
+      "local count = tonumber(redis.call('GET', KEYS[1]) or '0'); if count > 1 then return redis.call('DECR', KEYS[1]) elseif count == 1 then redis.call('DEL', KEYS[1]); return 0 end; return 0",
+      1,
+      `chat:daily-quota:${userId}`,
+    );
+  }
+
   async isCurrent(sessionId: number, turnId: string) {
     const [current, cancelled] = await Promise.all([
       this.redis.get(this.key(sessionId)),

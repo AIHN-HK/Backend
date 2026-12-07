@@ -1,4 +1,5 @@
-import { NotFoundException } from '@nestjs/common';
+import { NotFoundException, UnauthorizedException } from '@nestjs/common';
+import * as bcrypt from 'bcrypt';
 import { UsersService } from './users.service';
 import { UsersRepository } from './users.repository';
 
@@ -68,5 +69,39 @@ describe('personal profiles', () => {
     await expect(
       service.update(99, { fullname: 'A', phone: '0901234567' }),
     ).rejects.toThrow(NotFoundException);
+  });
+  it('verifies password before deleting account data and avatar', async () => {
+    const hashed = await bcrypt.hash('CorrectPass123!', 4);
+    users.set(3, { ...makeUser(3), password: hashed });
+    const deletedIds: number[] = [];
+    const removedAvatars: number[] = [];
+    const repository = {
+      findById: async (id: number) => users.get(id) ?? null,
+      deleteAccountData: async (id: number) => {
+        deletedIds.push(id);
+        users.delete(id);
+        return { deleted: true, attemptsRemoved: 0 };
+      },
+    } as unknown as UsersRepository;
+    const avatarService = {
+      remove: async (id: number) => {
+        removedAvatars.push(id);
+      },
+    };
+    const deleteService = new (UsersService as any)(
+      repository,
+      undefined,
+      avatarService,
+    );
+    await expect(deleteService.deleteAccount(3, 'WrongPass')).rejects.toThrow(
+      UnauthorizedException,
+    );
+    expect(deletedIds).toEqual([]);
+    await expect(
+      deleteService.deleteAccount(3, 'CorrectPass123!'),
+    ).resolves.toEqual({ deleted: true });
+    expect(deletedIds).toEqual([3]);
+    expect(removedAvatars).toEqual([3]);
+    expect(users.has(3)).toBe(false);
   });
 });

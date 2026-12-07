@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { PrismaService } from 'src/core/database/prisma.service';
 import { CreateResultDto, CreateSnapshotDto } from './dto/create_result.dto';
 import { Prisma } from '@prisma/client';
-import { analyzeRiasec, RiasecScore } from '../assessment';
+import { analyzeRiasec, RiasecCode, RiasecScore } from '../assessment';
 @Injectable()
 export class ResultRepository {
   constructor(private readonly prisma: PrismaService) {}
@@ -67,11 +67,18 @@ export class ResultRepository {
       careers: true,
       description: true,
     } as const;
-    if (meta.type === 'NORMAL')
-      return this.prisma.topCode.findMany({
+    if (meta.type === 'NORMAL') {
+      const rows = await this.prisma.topCode.findMany({
         where: { code: { in: meta.codes } },
         select,
       });
+      const order = new Map(meta.codes.map((code, index) => [code, index]));
+      return rows.sort(
+        (a, b) =>
+          (order.get(a.code as RiasecCode) ?? Number.MAX_SAFE_INTEGER) -
+          (order.get(b.code as RiasecCode) ?? Number.MAX_SAFE_INTEGER),
+      );
+    }
     return this.prisma.hollandCase.findMany({
       where:
         meta.type === 'OPPOSITE'

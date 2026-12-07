@@ -41,7 +41,7 @@ export function analyzeRiasec(
       : scores[code],
   );
   const highCount = values.filter((value) => value >= 12 && value <= 18).length;
-  const lowCount = values.filter((value) => value >= 3 && value <= 6).length;
+  const lowCount = values.filter((value) => value >= 0 && value <= 6).length;
 
   const codes = topCode.split('') as RiasecCode[];
 

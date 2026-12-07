@@ -70,7 +70,7 @@ export class ChatRepository {
     return { sessionId: chatSession.id };
   }
   async closeSession(sessionId: number) {
-    return this.prisma.chatSession.update({
+    return this.prisma.chatSession.updateMany({
       where: { id: sessionId },
       data: {
         status: 'CLOSED',
@@ -119,7 +119,7 @@ export class ChatRepository {
   latestCompletedAttempt(userId: number) {
     return this.prisma.attempt.findFirst({
       where: { userId, finishAt: { not: null }, result: { isNot: null } },
-      orderBy: { createdAt: 'desc' },
+      orderBy: [{ finishAt: 'desc' }, { id: 'desc' }],
     });
   }
   async pendingHistory(sessionId: number) {
@@ -147,5 +147,20 @@ export class ChatRepository {
         data: { checkpoint: 1 },
       });
     });
+  }
+  async deleteSession(sessionId: number) {
+    return this.prisma.chatSession.delete({
+      where: { id: sessionId },
+      select: { id: true },
+    });
+  }
+  async purgeExpiredSessions(cutoff: Date) {
+    const result = await this.prisma.chatSession.deleteMany({
+      where: {
+        createdAt: { lt: cutoff },
+        messages: { none: { createdAt: { gte: cutoff } } },
+      },
+    });
+    return result.count;
   }
 }

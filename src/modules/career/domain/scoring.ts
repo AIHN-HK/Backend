@@ -16,6 +16,8 @@ export interface ScoringCareer {
   sourceVersion: string;
   sourceUrl: string | null;
   sourceKind?: 'internal' | 'external';
+  tasks?: string[];
+  education?: string | null;
   skills: Requirement[];
 }
 export interface ScoringProfile {
@@ -81,11 +83,23 @@ export function skillGaps(
         priority: gap === null ? null : gap * r.importance,
       };
     })
-    .sort(
-      (a, b) =>
-        (b.priority ?? -1) - (a.priority ?? -1) ||
-        a.skillId.localeCompare(b.skillId),
-    );
+    .sort((a, b) => {
+      const bucket = (item: { current: number | null; gap: number | null }) =>
+        item.gap !== null && item.gap > 0 ? 0 : item.current === null ? 1 : 2;
+      const diff = bucket(a) - bucket(b);
+      if (diff !== 0) return diff;
+      if (bucket(a) === 0) {
+        return (
+          (b.priority ?? 0) - (a.priority ?? 0) ||
+          a.skillId.localeCompare(b.skillId)
+        );
+      }
+      return (
+        b.importance - a.importance ||
+        b.level - a.level ||
+        a.skillId.localeCompare(b.skillId)
+      );
+    });
 }
 export function scoreCareer(
   riasec: Vector,

@@ -152,6 +152,40 @@ describe('seed against a migrated isolated PostgreSQL database and real API', ()
     expect(await fixture.prisma.question.count()).toBe(108);
   });
 
+  it('preserves 108 active questions and assessment readiness after editing question content and re-seeding', async () => {
+    const question = await fixture.prisma.question.findFirstOrThrow({
+      where: { retiredAt: null },
+    });
+    const editedContent = `${question.content} (biên tập thử)`;
+    await fixture.prisma.question.update({
+      where: { id: question.id },
+      data: { content: editedContent },
+    });
+    try {
+      const result = await seedDatabase(fixture.prisma, {});
+      expect(result.reference?.questionsAdded).toBe(0);
+      expect(result.reference?.questions).toBe(108);
+      expect(
+        await fixture.prisma.question.count({ where: { retiredAt: null } }),
+      ).toBe(108);
+      const catalog = await request(fixture.origin)
+        .get('/api/v1/guest-assessment/catalog')
+        .expect(200);
+      expect(catalog.body.data.questions).toHaveLength(108);
+      expect(
+        catalog.body.data.questions.some(
+          (item: { id: number; content: string }) =>
+            item.id === question.id && item.content === editedContent,
+        ),
+      ).toBe(true);
+    } finally {
+      await fixture.prisma.question.update({
+        where: { id: question.id },
+        data: { content: question.content },
+      });
+    }
+  });
+
   it('rolls back new users, answers and attempts when no published career can be seeded', async () => {
     const before = await counts();
     await fixture.prisma.career.updateMany({ data: { active: false } });

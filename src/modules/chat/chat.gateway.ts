@@ -32,10 +32,25 @@ import {
 } from './chat.contracts';
 @WebSocketGateway({
   cors: {
-    origin: allowedOrigins(
-      process.env.CORS_ORIGINS,
-      process.env.NODE_ENV === 'production',
-    ),
+    origin: (
+      origin: string | undefined,
+      callback: (err: Error | null, allow?: boolean) => void,
+    ) => {
+      const rule = allowedOrigins(
+        process.env.CORS_ORIGINS,
+        process.env.NODE_ENV === 'production',
+      );
+      if (rule === true) {
+        callback(null, true);
+        return;
+      }
+      if (rule === false) {
+        callback(null, !origin);
+        return;
+      }
+      callback(null, !origin || rule.includes(origin));
+    },
+    credentials: true,
   },
 })
 export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
@@ -154,7 +169,15 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
       return;
     }
 
-    await this.chatService.closeSession(sessionId);
+    try {
+      await this.chatService.closeSession(sessionId);
+    } catch (error) {
+      this.logger.warn(
+        `Failed to close session ${sessionId} on disconnect: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
+    }
     this.logger.warn(`WS client disconnected: ${client.id}`);
   }
 
@@ -221,6 +244,17 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
       socket.data.sessionId = payload.sessionId;
     }
 
+    if (
+      this.turns?.takeDailyQuota &&
+      !(await this.turns.takeDailyQuota(socket.data.user.userId))
+    ) {
+      socket.emit('error', {
+        code: 'CHAT_QUOTA_EXCEEDED',
+        message: 'Bạn đã dùng hết 30 lượt hỏi trong 24 giờ. Hãy thử lại sau.',
+      });
+      return;
+    }
+
     const message = await this.chatService.saveUserMessage(payload);
 
     this.server.to(`session-${message.sessionId}`).emit('new_message', {
@@ -257,6 +291,7 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
       socket.data.sessionId = data.sessionId;
     }
     let turnId: string | undefined;
+    let quotaTaken = false;
     try {
       turnId = await this.turns.reserve(data.sessionId);
       if (!(await this.turns.takeDailyQuota(socket.data.user.userId)))
@@ -264,6 +299,7 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
           'Bạn đã dùng hết 30 lượt hỏi trong 24 giờ. Hãy thử lại sau.',
           HttpStatus.TOO_MANY_REQUESTS,
         );
+      quotaTaken = true;
       this.generatingMap.set(data.sessionId, turnId);
       await this.aiChatQueue.add(
         'process-ask',
@@ -286,6 +322,11 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
         message: 'Hệ thống đang xử lý yêu cầu, vui lòng chờ...',
       });
     } catch (error) {
+      if (quotaTaken) {
+        await this.turns
+          .refundDailyQuota?.(socket.data.user.userId)
+          .catch(() => undefined);
+      }
       if (turnId) {
         await this.turns.release(data.sessionId, turnId).catch(() => undefined);
         if (this.generatingMap.get(data.sessionId) === turnId)

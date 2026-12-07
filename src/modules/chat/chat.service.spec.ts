@@ -128,4 +128,34 @@ describe('chat persistence and checkpoint', () => {
     expect(fixture.rows()).toHaveLength(1);
     expect(fixture.ai.streamAsk).not.toHaveBeenCalled();
   });
+  it('deletes owned session and enforces retention purge cutoff', async () => {
+    const deleteSession = jest.fn(async () => ({ id: 9 }));
+    const purgeExpiredSessions = jest.fn(async () => ({ count: 2 }));
+    const prisma: any = {
+      chatSession: {
+        findUnique: async () => ({ userId: 1, attemptId: 2 }),
+        delete: deleteSession,
+        deleteMany: purgeExpiredSessions,
+      },
+    };
+    const service = new ChatService(
+      new ChatRepository(prisma),
+      {} as any,
+      {} as any,
+    );
+    await expect(service.deleteSession(9, 2)).rejects.toMatchObject({
+      status: 403,
+    });
+    expect(deleteSession).not.toHaveBeenCalled();
+    await expect(service.deleteSession(9, 1)).resolves.toEqual({
+      deleted: true,
+      sessionId: 9,
+    });
+    expect(deleteSession).toHaveBeenCalledWith({
+      where: { id: 9 },
+      select: { id: true },
+    });
+    await expect(service.purgeExpiredSessions(30)).resolves.toBe(2);
+    expect(purgeExpiredSessions).toHaveBeenCalledTimes(1);
+  });
 });

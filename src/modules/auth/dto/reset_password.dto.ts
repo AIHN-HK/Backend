@@ -1,3 +1,4 @@
+import { Transform } from 'class-transformer';
 import {
   Matches,
   MinLength as PasswordMinLength,
@@ -7,6 +8,9 @@ import {
 import { IsNotEmpty, IsString } from 'class-validator';
 
 export class ResetPasswordDto {
+  @Transform(({ value }) =>
+    typeof value === 'string' ? value.trim().toLowerCase() : value,
+  )
   @IsString()
   @IsNotEmpty()
   @Email()

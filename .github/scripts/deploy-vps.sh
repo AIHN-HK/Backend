@@ -76,6 +76,7 @@ if [[ $up_to_date == false ]]; then
   migration_attempted=true
   docker run --rm --network host -e DATABASE_URL "$IMAGE_REF" pnpm exec prisma migrate deploy
 fi
+docker run --rm --network host -e DATABASE_URL "$IMAGE_REF" node dist/seed/prisma/seed.js --init
 
 candidate=true
 docker run -d --name "$server" --restart unless-stopped --network host \
@@ -87,20 +88,30 @@ docker run -d --name "$server" --restart unless-stopped --network host \
   -e JWT_ACCESS_EXPIRATION -e JWT_REFRESH_EXPIRATION -e OTP_HASH_SECRET \
   -e MAIL_FROM -e SENDGRID_API_KEY -e REDIS_HOST -e REDIS_PORT -e REDIS_PASSWORD \
   -e AI_WS_URL -e AI_CONNECT_TIMEOUT_MS -e AI_IDLE_TIMEOUT_MS -e AI_MAX_DURATION_MS \
-  -e CHAT_TURN_LEASE_MS -e CORS_ORIGINS -e TRUST_PROXY_HOPS "$IMAGE_REF"
+  -e CHAT_TURN_LEASE_MS -e CHAT_RETENTION_DAYS -e CORS_ORIGINS -e TRUST_PROXY_HOPS "$IMAGE_REF"
 [[ "$(docker inspect --format '{{.Image}}' "$server")" == "$expected_image" ]]
 
 check_ready() {
   docker exec "$server" node --input-type=module -e '
-    const response = await fetch(process.argv[1], {
-      redirect: "error", signal: AbortSignal.timeout(4000),
-      headers: { "Cache-Control": "no-cache" },
+    const [base, rev] = [process.argv[1].replace(/\/$/, ""), process.argv[2]];
+    const headers = { "Cache-Control": "no-cache" };
+    const readyRes = await fetch(`${base}/api/v1/health/ready`, {
+      redirect: "error", signal: AbortSignal.timeout(4000), headers,
     });
-    const body = await response.json();
-    if (response.status !== 200 || response.headers.get("x-aihn-revision") !== process.argv[2] ||
-        body.data?.status !== "ready" || body.data.checks?.database !== true ||
-        body.data.checks?.redis !== true) process.exitCode = 1;
-  ' "${1%/}/api/v1/health/ready" "$APP_REVISION"
+    const readyBody = await readyRes.json();
+    if (readyRes.status !== 200 || readyRes.headers.get("x-aihn-revision") !== rev ||
+        readyBody.data?.status !== "ready" || readyBody.data.checks?.database !== true ||
+        readyBody.data.checks?.redis !== true) process.exit(1);
+
+    const [catalogRes, careersRes] = await Promise.all([
+      fetch(`${base}/api/v1/guest-assessment/catalog`, { redirect: "error", signal: AbortSignal.timeout(4000), headers }),
+      fetch(`${base}/api/v1/careers?limit=1&page=1`, { redirect: "error", signal: AbortSignal.timeout(4000), headers }),
+    ]);
+    const [catalogBody, careersBody] = await Promise.all([catalogRes.json(), careersRes.json()]);
+    if (catalogRes.status !== 200 || !Array.isArray(catalogBody.data?.questions) ||
+        catalogBody.data.questions.length < 108 ||
+        careersRes.status !== 200 || !(careersBody.data?.total > 0)) process.exit(1);
+  ' "$1" "$APP_REVISION"
 }
 
 ready=false

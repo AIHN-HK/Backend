@@ -1,5 +1,14 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+
+function resolveDataFile(filename: string): string {
+  const candidates = [
+    resolve('data', filename),
+    resolve(__dirname, '../../../data', filename),
+    resolve(__dirname, '../../../../data', filename),
+  ];
+  return candidates.find((candidate) => existsSync(candidate)) ?? candidates[0];
+}
 
 const translations: Record<
   string,
@@ -226,11 +235,24 @@ type SourceCareer = {
 };
 
 const dataset = JSON.parse(
-  readFileSync(resolve('data/career-dataset.json'), 'utf8'),
+  readFileSync(resolveDataFile('career-dataset.json'), 'utf8'),
 ) as {
   careers: (SourceCareer & { sourceUrl: string })[];
   skills: SkillName[];
 };
+const viLocalizationPath = resolveDataFile('career-localization.vi.json');
+const viCareers = new Map<string, { title: string; description: string }>(
+  existsSync(viLocalizationPath)
+    ? ((
+        JSON.parse(readFileSync(viLocalizationPath, 'utf8')) as {
+          careers?: { id: string; title: string; description: string }[];
+        }
+      ).careers?.map((career) => [
+        career.id,
+        { title: career.title, description: career.description },
+      ]) ?? [])
+    : [],
+);
 const originals = new Map(dataset.careers.map((career) => [career.id, career]));
 type SkillName = { id: string; name: string };
 const sourceSkills = new Map(dataset.skills.map(({ id, name }) => [id, name]));
@@ -246,24 +268,105 @@ export function localizeSkill<T extends SkillName>(skill: T) {
     : skill;
 }
 
+export function bilingualSkillLabel(skill: SkillName): string {
+  const translated = localizedSkillName(skill.id);
+  const source = sourceSkills.get(skill.id) ?? skill.name;
+  if (translated && translated !== source) {
+    return `${translated} (${source})`;
+  }
+  return localizeSkill(skill).name;
+}
+
+function localizeRoadmapSkillList(list: string): string | undefined {
+  const labels = list.split(/,\s*/);
+  const vietnamese: string[] = [];
+  const english: string[] = [];
+  for (const label of labels) {
+    const skill = [...sourceSkills].find(([id, source]) => {
+      const translated = localizedSkillName(id);
+      return (
+        translated &&
+        (label === source ||
+          label === translated ||
+          label === `${translated} (${source})`)
+      );
+    });
+    if (!skill) return;
+    vietnamese.push(localizedSkillName(skill[0])!);
+    english.push(skill[1]);
+  }
+  return `${new Intl.ListFormat('vi').format(vietnamese)} (${english.join(', ')})`;
+}
+
 export function localizeRoadmapTask(task: {
   title: string;
   skillId: string;
   kind: string;
 }) {
   const { title, skillId, kind } = task;
+  // ponytail: Saved tasks use fixed templates. Use structured skill IDs if task text becomes editable.
+  if (kind === 'explore') {
+    return title.replace(
+      /kỹ năng trọng tâm(?: — ([^;]+)| \((.+)\)(?=, ghi lại))/,
+      (match, current?: string, legacy?: string) => {
+        const list = localizeRoadmapSkillList(current ?? legacy ?? '');
+        return list ? `kỹ năng trọng tâm — ${list}` : match;
+      },
+    );
+  }
+  if (kind === 'project') {
+    return title.replace(
+      /bằng cách vận dụng ([^;]+)(?=; lưu sản phẩm)/,
+      (match, labels: string) => {
+        const list = localizeRoadmapSkillList(labels);
+        return list ? `bằng cách vận dụng ${list}` : match;
+      },
+    );
+  }
   const source = sourceSkills.get(skillId);
   const translated = localizedSkillName(skillId);
   if (source && translated) {
+    if (kind === 'practice' && title.startsWith(`Luyện ${source}:`)) {
+      return `Luyện ${translated}:${title.slice(`Luyện ${source}:`.length)}`;
+    }
+    const bilingual = `${translated} (${source})`;
     const prefix =
       kind === 'assess' ? 'Tự đánh giá ' : kind === 'practice' ? 'Luyện ' : '';
-    const suffix = kind === 'assess' ? ' (0–5)' : ':';
-    if (prefix && title.startsWith(prefix + source + suffix))
-      return prefix + translated + title.slice(prefix.length + source.length);
+    if (
+      prefix &&
+      title.startsWith(prefix + source) &&
+      !title.startsWith(prefix + bilingual)
+    ) {
+      return prefix + bilingual + title.slice(prefix.length + source.length);
+    }
+  }
+  let next = title;
+  if (kind === 'review') {
+    next = next.replace(
+      /(cập nhật lại điểm )([^;]+?)( trong hồ sơ)/,
+      (match, before: string, skillPart: string, after: string) => {
+        const list = localizeRoadmapSkillList(skillPart);
+        if (list) return `${before}${list}${after}`;
+        let localizedPart = skillPart;
+        const ordered = [...sourceSkills.entries()].sort(
+          (a, b) => b[1].length - a[1].length,
+        );
+        for (const [id, src] of ordered) {
+          const vi = localizedSkillName(id);
+          if (!vi || vi === src) continue;
+          const escaped = src.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+          localizedPart = localizedPart.replace(
+            new RegExp(`(?<!\\()\\b${escaped}\\b(?!\\))`, 'g'),
+            `${vi} (${src})`,
+          );
+        }
+        return `${before}${localizedPart}${after}`;
+      },
+    );
   }
   return kind === 'review'
-    ? title.replace('cập nhật skills và', 'cập nhật kỹ năng và')
-    : title;
+    ? next.replace('cập nhật skills và', 'cập nhật kỹ năng và')
+    : next;
 }
 
 function originalFor(career: SourceCareer) {
@@ -287,19 +390,42 @@ function fold(text: string) {
 
 export function localizedCareerFilters(query: string) {
   const keyword = fold(query);
-  return Object.entries(translations).flatMap(([id, words]) => {
-    if (!fold(words.join(' ')).includes(keyword)) return [];
+  if (!keyword) return [];
+  const filters: Array<{
+    id: string;
+    title: string;
+    description: string;
+    sourceVersion?: string;
+    sourceUrl?: string | null;
+  }> = [];
+  for (const [id, words] of Object.entries(translations)) {
+    if (!fold(words.join(' ')).includes(keyword)) continue;
     const original = originals.get(id);
-    if (!original) return [];
+    if (!original) continue;
     const { title, description, sourceVersion, sourceUrl } = original;
-    return [{ id, title, description, sourceVersion, sourceUrl }];
-  });
+    filters.push({ id, title, description, sourceVersion, sourceUrl });
+  }
+  for (const [id, vi] of viCareers.entries()) {
+    if (!fold(`${vi.title} ${vi.description}`).includes(keyword)) continue;
+    filters.push({ id, title: vi.title, description: vi.description });
+  }
+  return filters;
 }
 
 export function matchesLocalizedCareer(career: SourceCareer, query: string) {
+  const keyword = fold(query);
   const original = originalFor(career);
   const translated = original && translations[original.id];
-  return translated ? fold(translated.join(' ')).includes(fold(query)) : false;
+  if (translated && fold(translated.join(' ')).includes(keyword)) return true;
+  const vi = viCareers.get(career.id);
+  if (
+    vi &&
+    vi.title === career.title &&
+    vi.description === career.description
+  ) {
+    return fold(`${vi.title} ${vi.description}`).includes(keyword);
+  }
+  return false;
 }
 
 export function localizeCareer<T extends SourceCareer>(career: T) {

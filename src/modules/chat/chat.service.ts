@@ -1,8 +1,13 @@
 import {
   ForbiddenException,
   Injectable,
+  Logger,
+  OnModuleDestroy,
+  OnModuleInit,
+  Optional,
   UnauthorizedException,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { AiService } from './ai.service';
 import {
   AiStreamOutcome,
@@ -13,12 +18,45 @@ import {
 import { ChatRepository } from './chat.repository';
 import { ChatContextBuilder } from './chat-context.builder';
 @Injectable()
-export class ChatService {
+export class ChatService implements OnModuleInit, OnModuleDestroy {
+  private readonly logger = new Logger(ChatService.name);
+  private purgeTimer?: NodeJS.Timeout;
+
   constructor(
     private readonly repository: ChatRepository,
     private readonly aiService: AiService,
     private readonly context: ChatContextBuilder,
+    @Optional() private readonly configService?: ConfigService,
   ) {}
+
+  async onModuleInit() {
+    if (!this.configService) return;
+    await this.purgeExpiredSessions().catch((error) => {
+      this.logger.warn(
+        `Initial chat retention purge failed: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
+      return 0;
+    });
+    this.purgeTimer = setInterval(() => {
+      void this.purgeExpiredSessions().catch((error) => {
+        this.logger.warn(
+          `Scheduled chat retention purge failed: ${
+            error instanceof Error ? error.message : String(error)
+          }`,
+        );
+      });
+    }, 86_400_000);
+    this.purgeTimer.unref();
+  }
+
+  onModuleDestroy() {
+    if (this.purgeTimer) {
+      clearInterval(this.purgeTimer);
+      this.purgeTimer = undefined;
+    }
+  }
   saveUserMessage(input: ChatMessageInput) {
     return this.repository.saveUserMessage(input);
   }
@@ -45,6 +83,17 @@ export class ChatService {
     const session = await this.assertSessionOwner(sessionId, userId);
     if (signal?.aborted) return 'cancelled';
     const context = await this.context.build(session);
+    const existing = await this.context.pendingHistory(sessionId);
+    if (
+      existing.length >= 200 ||
+      existing.reduce((size, message) => size + message.content.length, 0) +
+        content.length >
+        100000
+    ) {
+      throw new Error(
+        'Pending chat history exceeded its limit; start a new session.',
+      );
+    }
     await this.repository.saveUserMessage({ sessionId, content });
     const history = await this.context.pendingHistory(sessionId);
     await this.repository.renameNewSession(sessionId, content);
@@ -86,5 +135,18 @@ export class ChatService {
   async getMessage(sessionId: number, userId: number, cursor?: ChatCursor) {
     await this.assertSessionOwner(sessionId, userId);
     return this.repository.getMessage(sessionId, cursor);
+  }
+  async deleteSession(sessionId: number, userId: number) {
+    await this.assertSessionOwner(sessionId, userId);
+    await this.repository.deleteSession(sessionId);
+    return { deleted: true, sessionId };
+  }
+  async purgeExpiredSessions(daysOverride?: number): Promise<number> {
+    const days =
+      daysOverride ??
+      this.configService?.get<number>('CHAT_RETENTION_DAYS', 180) ??
+      180;
+    const cutoff = new Date(Date.now() - Math.max(1, days) * 86_400_000);
+    return this.repository.purgeExpiredSessions(cutoff);
   }
 }

@@ -1,3 +1,4 @@
+import { Transform } from 'class-transformer';
 import { Matches, MaxLength } from 'class-validator';
 import {
   IsEmail,
@@ -8,6 +9,9 @@ import {
 } from 'class-validator';
 
 export class RegisterDto {
+  @Transform(({ value }) =>
+    typeof value === 'string' ? value.trim().toLowerCase() : value,
+  )
   @IsNotEmpty()
   @IsEmail()
   email: string;
