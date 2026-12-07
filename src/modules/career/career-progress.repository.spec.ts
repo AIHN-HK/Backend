@@ -45,6 +45,80 @@ it('reopens later phases when regeneration adds a prerequisite and keeps their e
   });
 });
 
+it('preserves completed tasks when dynamic task wording changes and updates goal title', async () => {
+  const tasks = [
+    {
+      id: 'explore',
+      skillId: '',
+      kind: 'explore',
+      phase: 0,
+      title: 'Tìm hiểu nghề: Khoa học, Viết',
+      position: 0,
+      done: true,
+      evidence: 'Đã đọc mô tả nghề',
+    },
+    {
+      id: 'practice-1',
+      skillId: '2.A.1.f',
+      kind: 'practice',
+      phase: 1,
+      title: 'Luyện Khoa học: mức tự đánh giá 2.0 → mức tham khảo 3.5',
+      position: 1,
+      done: true,
+      evidence: 'Đã làm thí nghiệm',
+    },
+  ];
+  const updateMany = jest.fn(async () => ({ count: 1 }));
+  const createMany = jest.fn();
+  const repository = new CareerProgressRepository({
+    $transaction: async (operation) =>
+      operation({
+        careerGoal: {
+          findFirst: async () => ({ tasks }),
+          updateMany,
+          findUniqueOrThrow: async () => ({}),
+        },
+        goalTask: { deleteMany: async () => ({}), createMany },
+      }),
+  } as any);
+
+  await repository.regenerate(
+    1,
+    'goal',
+    1,
+    {},
+    [
+      {
+        skillId: '',
+        kind: 'explore',
+        phase: 0,
+        title: 'Tìm hiểu nghề: Viết, Khoa học (reordered)',
+        position: 0,
+      },
+      {
+        skillId: '2.A.1.f',
+        kind: 'practice',
+        phase: 1,
+        title: 'Luyện Khoa học: mức tự đánh giá 3.0 → mức tham khảo 3.5',
+        position: 1,
+      },
+    ],
+    'Nhà khoa học đất và cây trồng',
+  );
+
+  expect(updateMany).toHaveBeenCalledWith(
+    expect.objectContaining({
+      data: expect.objectContaining({ title: 'Nhà khoa học đất và cây trồng' }),
+    }),
+  );
+  expect(createMany).toHaveBeenCalledWith({
+    data: [
+      expect.objectContaining({ id: 'explore', done: true }),
+      expect.objectContaining({ id: 'practice-1', done: true }),
+    ],
+  });
+});
+
 it('lists every owned goal and looks up an older goal by owner and ID', async () => {
   const goals = Array.from({ length: 51 }, (_, index) => ({
     id: String(index),

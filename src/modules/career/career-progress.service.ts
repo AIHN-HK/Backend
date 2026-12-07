@@ -117,6 +117,7 @@ export class CareerProgressService {
       revision,
       p.evidence,
       p.tasks,
+      p.title,
     );
     return localizedGoal(updated);
   }
