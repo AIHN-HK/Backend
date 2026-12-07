@@ -343,11 +343,15 @@ async function main() {
       priority: i + 1,
     }));
     await prisma.priority.createMany({ data: priorities });
+    const dimensions = ['PERSONA', 'ABILITY', 'INTEREST'] as const;
     await prisma.question.createMany({
-      data: [
-        { content: 'R fixture', type: 'R', dimension: 'PERSONA' },
-        { content: 'I fixture', type: 'I', dimension: 'INTEREST' },
-      ],
+      data: ['R', 'I', 'A', 'S', 'E', 'C'].flatMap((type) =>
+        Array.from({ length: 18 }, (_, index) => ({
+          content: `${type} fixture ${index + 1}`,
+          type,
+          dimension: dimensions[index % dimensions.length],
+        })),
+      ),
     });
     const questions = await prisma.question.findMany({
       orderBy: { id: 'asc' },
@@ -371,10 +375,10 @@ async function main() {
           method: 'POST',
           body: JSON.stringify({
             attemptId,
-            answers: [
-              { questionId: questions[0].id, check: 'false' },
-              { questionId: questions[1].id, check: true },
-            ],
+            answers: questions.map((question, index) => ({
+              questionId: question.id,
+              check: index === 0 ? 'false' : index === 1,
+            })),
           }),
         })
       ).status,
@@ -407,7 +411,10 @@ async function main() {
       0,
     );
     assert.ok(await prisma.snapShot.findUnique({ where: { attemptId } }));
-    assert.equal(await prisma.answer.count({ where: { attemptId } }), 2);
+    assert.equal(
+      await prisma.answer.count({ where: { attemptId } }),
+      questions.length,
+    );
     assert.ok(concurrent.find((response) => response.status === 201).requestId);
     await redis.set(
       `history:${owner.id}:first`,
