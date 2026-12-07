@@ -5,7 +5,12 @@ import { CareerProgressRepository } from './career-progress.repository';
 import { profileData, scoringCareer } from './career.service';
 import { codes, normalizeSnapshot, skillGaps, Vector } from './domain/scoring';
 import { planRoadmap } from './domain/roadmap';
-import { localizeRoadmapTask, localizeSkill } from './career-localization';
+import {
+  bilingualSkillLabel,
+  localizeCareer,
+  localizeRoadmapTask,
+  localizeSkill,
+} from './career-localization';
 
 function localizedGoal<
   T extends {
@@ -53,14 +58,14 @@ export class CareerProgressService {
       this.careers.skills(),
     ]);
     if (!row) throw new NotFoundException('Published career not found');
-    const career = scoringCareer(row),
+    const career = scoringCareer(localizeCareer(row)),
       data = profileData(profile);
     return {
       title: career.title,
       tasks: planRoadmap(
         career,
         data,
-        new Map(names.map((s) => [s.id, s.name])),
+        new Map(names.map((s) => [s.id, bilingualSkillLabel(s)])),
       ),
       evidence: {
         profileRevision: profile?.revision ?? 0,

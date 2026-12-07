@@ -246,6 +246,15 @@ export function localizeSkill<T extends SkillName>(skill: T) {
     : skill;
 }
 
+export function bilingualSkillLabel(skill: SkillName): string {
+  const translated = localizedSkillName(skill.id);
+  const source = sourceSkills.get(skill.id) ?? skill.name;
+  if (translated && translated !== source) {
+    return `${translated} (${source})`;
+  }
+  return localizeSkill(skill).name;
+}
+
 export function localizeRoadmapTask(task: {
   title: string;
   skillId: string;
@@ -255,15 +264,38 @@ export function localizeRoadmapTask(task: {
   const source = sourceSkills.get(skillId);
   const translated = localizedSkillName(skillId);
   if (source && translated) {
+    if (kind === 'practice' && title.startsWith(`Luyện ${source}:`)) {
+      return `Luyện ${translated}:${title.slice(`Luyện ${source}:`.length)}`;
+    }
+    const bilingual = `${translated} (${source})`;
     const prefix =
       kind === 'assess' ? 'Tự đánh giá ' : kind === 'practice' ? 'Luyện ' : '';
-    const suffix = kind === 'assess' ? ' (0–5)' : ':';
-    if (prefix && title.startsWith(prefix + source + suffix))
-      return prefix + translated + title.slice(prefix.length + source.length);
+    if (
+      prefix &&
+      title.startsWith(prefix + source) &&
+      !title.startsWith(prefix + bilingual)
+    ) {
+      return prefix + bilingual + title.slice(prefix.length + source.length);
+    }
+  }
+  let next = title;
+  if (kind === 'explore' || kind === 'project' || kind === 'review') {
+    const ordered = [...sourceSkills.entries()].sort(
+      (a, b) => b[1].length - a[1].length,
+    );
+    for (const [id, src] of ordered) {
+      const vi = localizedSkillName(id);
+      if (!vi || vi === src) continue;
+      const escaped = src.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      next = next.replace(
+        new RegExp(`(?<!\\()\\b${escaped}\\b(?!\\))`, 'g'),
+        `${vi} (${src})`,
+      );
+    }
   }
   return kind === 'review'
-    ? title.replace('cập nhật skills và', 'cập nhật kỹ năng và')
-    : title;
+    ? next.replace('cập nhật skills và', 'cập nhật kỹ năng và')
+    : next;
 }
 
 function originalFor(career: SourceCareer) {

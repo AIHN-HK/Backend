@@ -76,4 +76,23 @@ it('localizes skill names in the catalog and saved roadmap tasks', () => {
       kind: 'practice',
     }),
   ).toBe('Luyện Lập trình: mức tự đánh giá 2.0');
+  expect(
+    localizeRoadmapTask({
+      title:
+        'Luyện Science cho Nhà khoa học đất và cây trồng: mức tự đánh giá 2.0',
+      skillId: '2.A.1.f',
+      kind: 'practice',
+    }),
+  ).toBe(
+    'Luyện Khoa học (Science) cho Nhà khoa học đất và cây trồng: mức tự đánh giá 2.0',
+  );
+  expect(
+    localizeRoadmapTask({
+      title: 'Tìm hiểu nghề: Science, Speaking, Active Learning',
+      skillId: '',
+      kind: 'explore',
+    }),
+  ).toBe(
+    'Tìm hiểu nghề: Khoa học (Science), Giao tiếp bằng lời (Speaking), Học tập chủ động (Active Learning)',
+  );
 });
