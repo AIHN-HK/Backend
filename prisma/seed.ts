@@ -1,4 +1,10 @@
-import 'dotenv/config';
+try {
+  // Load .env in local development; production Docker images inject env vars directly.
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  require('dotenv/config');
+} catch {
+  // dotenv is intentionally omitted from production images.
+}
 import { PrismaClient } from '@prisma/client';
 import {
   importCareerData,
