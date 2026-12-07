@@ -152,7 +152,7 @@ export function planRoadmap(
   const exploreTitle = taskSample
     ? `Tìm hiểu ${career.title}: chọn 1–2 đầu việc thực tế muốn thử — ${taskSample}${educationNote} — và ghi lại lý do phù hợp với bạn`
     : topSkillList
-      ? `Tìm hiểu ${career.title}: đọc mô tả nghề và 3 kỹ năng trọng tâm — ${topSkillList}${educationNote}; ghi lại công việc muốn thử và lý do chọn nghề`
+      ? `Tìm hiểu ${career.title}: đọc mô tả nghề và ${topSkills.length} kỹ năng trọng tâm — ${topSkillList}${educationNote}; ghi lại công việc muốn thử và lý do chọn nghề`
       : `Đọc mô tả ${career.title}, ghi lại công việc bạn muốn thử và lý do chọn nghề`;
 
   const tasks: Omit<PlannedTask, 'position'>[] = [

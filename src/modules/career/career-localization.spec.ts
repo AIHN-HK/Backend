@@ -119,3 +119,28 @@ it('groups Vietnamese and original O*NET skill names in saved and new roadmap ta
     );
   }
 });
+
+it('localizes review skill target without mutating English career titles', () => {
+  expect(
+    localizeRoadmapTask({
+      kind: 'review',
+      skillId: '',
+      title:
+        'Rà soát mục tiêu Computer Science Teachers: nhờ giáo viên, cố vấn hoặc Hỏi AIHN nhận xét sản phẩm; cập nhật lại điểm Science trong hồ sơ và chốt bước tiếp theo',
+    }),
+  ).toBe(
+    'Rà soát mục tiêu Computer Science Teachers: nhờ giáo viên, cố vấn hoặc Hỏi AIHN nhận xét sản phẩm; cập nhật lại điểm Khoa học (Science) trong hồ sơ và chốt bước tiếp theo',
+  );
+});
+
+it('matches diacritic-free Vietnamese queries against seeded Vietnamese catalog rows', () => {
+  const filters = localizedCareerFilters('nha lap phap');
+  expect(filters).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        id: '11-1031.00',
+        title: 'Nhà lập pháp',
+      }),
+    ]),
+  );
+});
