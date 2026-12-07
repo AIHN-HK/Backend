@@ -86,13 +86,36 @@ it('localizes skill names in the catalog and saved roadmap tasks', () => {
   ).toBe(
     'Luyện Khoa học (Science) cho Nhà khoa học đất và cây trồng: mức tự đánh giá 2.0',
   );
-  expect(
-    localizeRoadmapTask({
-      title: 'Tìm hiểu nghề: Science, Speaking, Active Learning',
-      skillId: '',
+});
+
+it('groups Vietnamese and original O*NET skill names in saved and new roadmap tasks', () => {
+  const names =
+    'Khoa học, Giao tiếp bằng lời và Học tập chủ động (Science, Speaking, Active Learning)';
+  const intro =
+    'Tìm hiểu Nhà khoa học đất và cây trồng: đọc mô tả nghề và 3 kỹ năng trọng tâm';
+  const instruction = 'ghi lại công việc muốn thử và lý do chọn nghề';
+  const cases = [
+    {
       kind: 'explore',
-    }),
-  ).toBe(
-    'Tìm hiểu nghề: Khoa học (Science), Giao tiếp bằng lời (Speaking), Học tập chủ động (Active Learning)',
-  );
+      title: `${intro} (Science, Giao tiếp bằng lời (Speaking), Active Learning), ${instruction}`,
+      expected: `${intro} — ${names}, ${instruction}`,
+    },
+    {
+      kind: 'explore',
+      title: `${intro} — Khoa học (Science), Giao tiếp bằng lời (Speaking), Học tập chủ động (Active Learning); tham khảo yêu cầu học vấn (Đại học); ${instruction}`,
+      expected: `${intro} — ${names}; tham khảo yêu cầu học vấn (Đại học); ${instruction}`,
+    },
+    {
+      kind: 'project',
+      title:
+        'Dự án thử nghiệm: mô phỏng một tình huống bằng cách vận dụng Science, Speaking, Active Learning; lưu sản phẩm',
+      expected: `Dự án thử nghiệm: mô phỏng một tình huống bằng cách vận dụng ${names}; lưu sản phẩm`,
+    },
+  ];
+  for (const { kind, title, expected } of cases) {
+    expect(localizeRoadmapTask({ kind, title, skillId: '' })).toBe(expected);
+    expect(localizeRoadmapTask({ kind, title: expected, skillId: '' })).toBe(
+      expected,
+    );
+  }
 });

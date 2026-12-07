@@ -255,12 +255,52 @@ export function bilingualSkillLabel(skill: SkillName): string {
   return localizeSkill(skill).name;
 }
 
+function localizeRoadmapSkillList(list: string): string | undefined {
+  const labels = list.split(/,\s*/);
+  const vietnamese: string[] = [];
+  const english: string[] = [];
+  for (const label of labels) {
+    const skill = [...sourceSkills].find(([id, source]) => {
+      const translated = localizedSkillName(id);
+      return (
+        translated &&
+        (label === source ||
+          label === translated ||
+          label === `${translated} (${source})`)
+      );
+    });
+    if (!skill) return;
+    vietnamese.push(localizedSkillName(skill[0])!);
+    english.push(skill[1]);
+  }
+  return `${new Intl.ListFormat('vi').format(vietnamese)} (${english.join(', ')})`;
+}
+
 export function localizeRoadmapTask(task: {
   title: string;
   skillId: string;
   kind: string;
 }) {
   const { title, skillId, kind } = task;
+  // ponytail: Saved tasks use fixed templates. Use structured skill IDs if task text becomes editable.
+  if (kind === 'explore') {
+    return title.replace(
+      /kỹ năng trọng tâm(?: — ([^;]+)| \((.+)\)(?=, ghi lại))/,
+      (match, current?: string, legacy?: string) => {
+        const list = localizeRoadmapSkillList(current ?? legacy ?? '');
+        return list ? `kỹ năng trọng tâm — ${list}` : match;
+      },
+    );
+  }
+  if (kind === 'project') {
+    return title.replace(
+      /bằng cách vận dụng ([^;]+)(?=; lưu sản phẩm)/,
+      (match, labels: string) => {
+        const list = localizeRoadmapSkillList(labels);
+        return list ? `bằng cách vận dụng ${list}` : match;
+      },
+    );
+  }
   const source = sourceSkills.get(skillId);
   const translated = localizedSkillName(skillId);
   if (source && translated) {
@@ -279,7 +319,7 @@ export function localizeRoadmapTask(task: {
     }
   }
   let next = title;
-  if (kind === 'explore' || kind === 'project' || kind === 'review') {
+  if (kind === 'review') {
     const ordered = [...sourceSkills.entries()].sort(
       (a, b) => b[1].length - a[1].length,
     );
