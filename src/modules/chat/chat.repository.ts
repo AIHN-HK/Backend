@@ -70,7 +70,7 @@ export class ChatRepository {
     return { sessionId: chatSession.id };
   }
   async closeSession(sessionId: number) {
-    return this.prisma.chatSession.update({
+    return this.prisma.chatSession.updateMany({
       where: { id: sessionId },
       data: {
         status: 'CLOSED',

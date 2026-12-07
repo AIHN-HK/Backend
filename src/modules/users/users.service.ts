@@ -71,6 +71,9 @@ export class UsersService {
         .del(`user-context-${userId}`)
         .catch(() => undefined);
       await this.redisService.del(`user:${userId}`).catch(() => undefined);
+      await this.redisService
+        .del(`chat:daily-quota:${userId}`)
+        .catch(() => undefined);
     }
     if (this.avatarService) {
       await this.avatarService.remove(userId).catch(() => undefined);

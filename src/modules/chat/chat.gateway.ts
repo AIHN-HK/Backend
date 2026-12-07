@@ -154,7 +154,15 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
       return;
     }
 
-    await this.chatService.closeSession(sessionId);
+    try {
+      await this.chatService.closeSession(sessionId);
+    } catch (error) {
+      this.logger.warn(
+        `Failed to close session ${sessionId} on disconnect: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
+    }
     this.logger.warn(`WS client disconnected: ${client.id}`);
   }
 
