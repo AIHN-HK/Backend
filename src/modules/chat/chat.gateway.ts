@@ -32,10 +32,25 @@ import {
 } from './chat.contracts';
 @WebSocketGateway({
   cors: {
-    origin: allowedOrigins(
-      process.env.CORS_ORIGINS,
-      process.env.NODE_ENV === 'production',
-    ),
+    origin: (
+      origin: string | undefined,
+      callback: (err: Error | null, allow?: boolean) => void,
+    ) => {
+      const rule = allowedOrigins(
+        process.env.CORS_ORIGINS,
+        process.env.NODE_ENV === 'production',
+      );
+      if (rule === true) {
+        callback(null, true);
+        return;
+      }
+      if (rule === false) {
+        callback(null, !origin);
+        return;
+      }
+      callback(null, !origin || rule.includes(origin));
+    },
+    credentials: true,
   },
 })
 export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {

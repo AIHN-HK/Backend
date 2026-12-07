@@ -88,7 +88,7 @@ docker run -d --name "$server" --restart unless-stopped --network host \
   -e JWT_ACCESS_EXPIRATION -e JWT_REFRESH_EXPIRATION -e OTP_HASH_SECRET \
   -e MAIL_FROM -e SENDGRID_API_KEY -e REDIS_HOST -e REDIS_PORT -e REDIS_PASSWORD \
   -e AI_WS_URL -e AI_CONNECT_TIMEOUT_MS -e AI_IDLE_TIMEOUT_MS -e AI_MAX_DURATION_MS \
-  -e CHAT_TURN_LEASE_MS -e CORS_ORIGINS -e TRUST_PROXY_HOPS "$IMAGE_REF"
+  -e CHAT_TURN_LEASE_MS -e CHAT_RETENTION_DAYS -e CORS_ORIGINS -e TRUST_PROXY_HOPS "$IMAGE_REF"
 [[ "$(docker inspect --format '{{.Image}}' "$server")" == "$expected_image" ]]
 
 check_ready() {

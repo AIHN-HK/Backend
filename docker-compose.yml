@@ -6,22 +6,26 @@ x-backend-image: &backend-image
 
 x-backend-database: &backend-database
   NODE_ENV: ${NODE_ENV:-production}
-  DATABASE_URL: postgresql://postgres:postgres@postgres:5432/backend_api?schema=public
+  DATABASE_URL: ${DATABASE_URL:-postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-backend_api}?schema=public}
 
 services:
   postgres:
     image: postgres:16-alpine
     restart: unless-stopped
     environment:
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
-      POSTGRES_DB: backend_api
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB: ${POSTGRES_DB:-backend_api}
     ports:
       - '127.0.0.1:${POSTGRES_HOST_PORT:-5432}:5432'
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ['CMD-SHELL', 'pg_isready -h 127.0.0.1 -U postgres -d backend_api']
+      test:
+        [
+          'CMD-SHELL',
+          'pg_isready -h 127.0.0.1 -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-backend_api}',
+        ]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -71,7 +75,15 @@ services:
       LOG_LEVEL: info
       REDIS_HOST: redis
       REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+      APP_REVISION: ${APP_REVISION:-}
+      TRUST_PROXY_HOPS: ${TRUST_PROXY_HOPS:-0}
+      CHAT_RETENTION_DAYS: ${CHAT_RETENTION_DAYS:-180}
       AI_WS_URL: ${AI_WS_URL:-}
+      AI_CONNECT_TIMEOUT_MS: ${AI_CONNECT_TIMEOUT_MS:-10000}
+      AI_IDLE_TIMEOUT_MS: ${AI_IDLE_TIMEOUT_MS:-30000}
+      AI_MAX_DURATION_MS: ${AI_MAX_DURATION_MS:-120000}
+      CHAT_TURN_LEASE_MS: ${CHAT_TURN_LEASE_MS:-600000}
       CORS_ORIGINS: ${CORS_ORIGINS:-}
       OTP_HASH_SECRET: ${OTP_HASH_SECRET:-}
       MAIL_HOST: ${MAIL_HOST:-}
