@@ -119,7 +119,7 @@ export class ChatRepository {
   latestCompletedAttempt(userId: number) {
     return this.prisma.attempt.findFirst({
       where: { userId, finishAt: { not: null }, result: { isNot: null } },
-      orderBy: { createdAt: 'desc' },
+      orderBy: [{ finishAt: 'desc' }, { id: 'desc' }],
     });
   }
   async pendingHistory(sessionId: number) {

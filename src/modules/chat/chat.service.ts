@@ -1,6 +1,8 @@
 import {
   ForbiddenException,
   Injectable,
+  Logger,
+  OnModuleDestroy,
   OnModuleInit,
   Optional,
   UnauthorizedException,
@@ -16,7 +18,10 @@ import {
 import { ChatRepository } from './chat.repository';
 import { ChatContextBuilder } from './chat-context.builder';
 @Injectable()
-export class ChatService implements OnModuleInit {
+export class ChatService implements OnModuleInit, OnModuleDestroy {
+  private readonly logger = new Logger(ChatService.name);
+  private purgeTimer?: NodeJS.Timeout;
+
   constructor(
     private readonly repository: ChatRepository,
     private readonly aiService: AiService,
@@ -26,7 +31,31 @@ export class ChatService implements OnModuleInit {
 
   async onModuleInit() {
     if (!this.configService) return;
-    await this.purgeExpiredSessions().catch(() => 0);
+    await this.purgeExpiredSessions().catch((error) => {
+      this.logger.warn(
+        `Initial chat retention purge failed: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
+      return 0;
+    });
+    this.purgeTimer = setInterval(() => {
+      void this.purgeExpiredSessions().catch((error) => {
+        this.logger.warn(
+          `Scheduled chat retention purge failed: ${
+            error instanceof Error ? error.message : String(error)
+          }`,
+        );
+      });
+    }, 86_400_000);
+    this.purgeTimer.unref();
+  }
+
+  onModuleDestroy() {
+    if (this.purgeTimer) {
+      clearInterval(this.purgeTimer);
+      this.purgeTimer = undefined;
+    }
   }
   saveUserMessage(input: ChatMessageInput) {
     return this.repository.saveUserMessage(input);
@@ -54,6 +83,17 @@ export class ChatService implements OnModuleInit {
     const session = await this.assertSessionOwner(sessionId, userId);
     if (signal?.aborted) return 'cancelled';
     const context = await this.context.build(session);
+    const existing = await this.context.pendingHistory(sessionId);
+    if (
+      existing.length >= 200 ||
+      existing.reduce((size, message) => size + message.content.length, 0) +
+        content.length >
+        100000
+    ) {
+      throw new Error(
+        'Pending chat history exceeded its limit; start a new session.',
+      );
+    }
     await this.repository.saveUserMessage({ sessionId, content });
     const history = await this.context.pendingHistory(sessionId);
     await this.repository.renameNewSession(sessionId, content);
