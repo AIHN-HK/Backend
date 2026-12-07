@@ -27,6 +27,26 @@ it('prioritizes real gaps and evaluates unknown skills rather than inventing a d
   expect(plan.find((t) => t.skillId === 'known')?.title).toContain(
     '2.0 → mức tham khảo 4.0',
   );
+  expect(plan.find((t) => t.kind === 'project')?.title).toContain(
+    'Fixture job',
+  );
+  expect(plan.find((t) => t.kind === 'review')?.title).toContain('Fixture job');
+});
+it('embeds career tasks and specific skill guides when available', () => {
+  const plan = planRoadmap(
+    {
+      ...career,
+      tasks: ['Phân tích mẫu đất canh tác', 'Lập báo cáo khuyến nghị phân bón'],
+      education: 'Cử nhân Nông học / Khoa học đất',
+      skills: [{ skillId: '2.A.1.f', importance: 4, level: 3.5 }],
+    },
+    { skills: [{ skillId: '2.A.1.f', level: 2 }], interests: null },
+    new Map([['2.A.1.f', 'Khoa học']]),
+  );
+  expect(plan[0]?.title).toContain('Phân tích mẫu đất canh tác');
+  expect(plan[0]?.title).toContain('Cử nhân Nông học');
+  expect(plan[1]?.title).toContain('thí nghiệm hoặc quy trình khoa học mẫu');
+  expect(plan[2]?.title).toContain('Phân tích mẫu đất canh tác');
 });
 it('does not assign remedial practice when self-reported level exceeds requirement', () => {
   const plan = planRoadmap(

@@ -16,6 +16,8 @@ export interface ScoringCareer {
   sourceVersion: string;
   sourceUrl: string | null;
   sourceKind?: 'internal' | 'external';
+  tasks?: string[];
+  education?: string | null;
   skills: Requirement[];
 }
 export interface ScoringProfile {
