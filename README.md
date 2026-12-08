@@ -45,7 +45,7 @@ pnpm run start:dev
 
 ## Dữ liệu và tài khoản thử
 
-- Seed tham chiếu dùng dữ liệu trong repo. Bộ Holland có 108 câu, mỗi nhóm RIASEC có 18 câu. Danh mục O\*NET 31.0 gồm 923 nghề và 35 kỹ năng. Nghề được tạo mới dùng tên và mô tả tiếng Việt đối chiếu từ DB AIHN theo mã O\*NET. [Manifest](data/career-manifest.json) · [Bản dịch của seed](data/career-localization.vi.json)
+- Seed tham chiếu dùng dữ liệu trong repo. Bộ Holland có 36 câu, mỗi nhóm RIASEC có 6 câu. Danh mục O\*NET 31.0 gồm 923 nghề và 35 kỹ năng. Nghề được tạo mới dùng tên và mô tả tiếng Việt đối chiếu từ DB AIHN theo mã O\*NET. [Manifest](data/career-manifest.json) · [Bản dịch của seed](data/career-localization.vi.json)
 - Với DB demo riêng, đặt `SEED_DEMO_PASSWORD` trong `.env` rồi chạy `pnpm run setup:demo`. Tài khoản là `student.demo@aihn.test` và `admin.demo@aihn.test`. Dữ liệu mẫu gồm kết quả Holland, gợi ý, lộ trình và hội thoại gắn nhãn demo. Seed demo bị chặn khi `NODE_ENV=production`.
 - Để cấp tài khoản quản trị riêng ở môi trường đã migrate, đặt `BOOTSTRAP_ADMIN_EMAIL`, `BOOTSTRAP_ADMIN_PASSWORD`, `BOOTSTRAP_ADMIN_FULLNAME`, `BOOTSTRAP_ADMIN_YOB` rồi chạy `pnpm run admin:bootstrap`.
 - Với DB đã migrate, dùng `pnpm run seed:dev` hoặc `pnpm run seed:demo` để chạy lại seed tương ứng. Seed tham chiếu bổ sung bản ghi thiếu và giữ nội dung quản trị viên đã chỉnh sửa.

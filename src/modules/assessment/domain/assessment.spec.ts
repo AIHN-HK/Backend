@@ -101,3 +101,15 @@ it('classifies a full Yes result relative to the question count in each group', 
     condition: 'ALL_HIGH',
   });
 });
+
+it('scales 6-question groups to high and low thresholds', () => {
+  const questions = ['R', 'I', 'A', 'S', 'E', 'C'].flatMap((type) =>
+    Array.from({ length: 6 }, () => ({ type })),
+  );
+  expect(
+    analyzeRiasec('RIA', { R: 4, I: 4, A: 4, S: 4, E: 4, C: 4 }, questions),
+  ).toEqual({ type: 'ALL_HIGH', condition: 'ALL_HIGH' });
+  expect(
+    analyzeRiasec('RIA', { R: 2, I: 2, A: 2, S: 2, E: 2, C: 2 }, questions),
+  ).toEqual({ type: 'ALL_LOW', condition: 'ALL_LOW' });
+});

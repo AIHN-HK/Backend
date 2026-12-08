@@ -105,7 +105,7 @@ async function main() {
     });
     await fixture.prisma.question.createMany({
       data: codes.flatMap((type) =>
-        Array.from({ length: 18 }, (_, index) => ({
+        Array.from({ length: 6 }, (_, index) => ({
           content: `Owned Holland ${type} activity ${index + 1}`,
           type,
           dimension: 'INTEREST' as const,
@@ -173,7 +173,7 @@ async function main() {
     });
     const errors: string[] = [];
     page.on('pageerror', (error) => errors.push(error.message));
-    stage = 'anonymous 108-question assessment';
+    stage = 'anonymous 36-question assessment';
     await page.goto(origin + '/assessment');
     const catalogResponse = page.waitForResponse((response) =>
       response.url().endsWith('/guest-assessment/catalog'),
@@ -182,15 +182,15 @@ async function main() {
       .getByRole('button', { name: 'Bắt đầu bài trắc nghiệm', exact: true })
       .click();
     const catalog = (await (await catalogResponse).json()).data;
-    assert.equal(catalog.questions.length, 108);
-    for (let index = 0; index < 108; index++) {
+    assert.equal(catalog.questions.length, 36);
+    for (let index = 0; index < 36; index++) {
       await page
         .getByRole('radio', {
           name: index % 3 ? 'Có — Tôi thích' : 'Không — Tôi không thích',
           exact: true,
         })
         .check();
-      if (index < 107)
+      if (index < 35)
         await page
           .getByRole('button', { name: 'Tiếp theo', exact: true })
           .click();
@@ -287,11 +287,11 @@ async function main() {
       where: { id: claim.attemptId },
       include: { result: true, answers: true, snapshots: true },
     });
-    assert.equal(saved.totalQuestions, 108);
-    assert.equal(saved.answers.length, 108);
+    assert.equal(saved.totalQuestions, 36);
+    assert.equal(saved.answers.length, 36);
     assert.equal(
       saved.answers.filter((answer) => answer.answerValue === 0).length,
-      36,
+      12,
     );
     assert.ok(saved.finishAt);
     assert.equal(saved.result!.topCode, draft.result.topCode);
@@ -448,8 +448,8 @@ async function main() {
     console.log(
       JSON.stringify({
         status: 'passed',
-        questions: 108,
-        noAnswersPreserved: 36,
+        questions: 36,
+        noAnswersPreserved: 12,
         anonymousDatabaseWrites: 0,
         signupOtpLoginImport: true,
         roadmapDestination: true,

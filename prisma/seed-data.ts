@@ -213,485 +213,187 @@ export const topCodeProfiles: Prisma.TopCodeCreateInput[] = [
 ];
 
 export const hollandQuestions: Prisma.QuestionCreateManyInput[] = [
-  { content: 'Yêu thích vận động', type: 'R', dimension: 'PERSONA' },
-  { content: 'Thẳng thắn', type: 'R', dimension: 'PERSONA' },
-  {
-    content: 'Thích làm việc với máy móc, dụng cụ',
-    type: 'R',
-    dimension: 'PERSONA',
-  },
-  {
-    content: 'Thích sự cụ thể, rõ ràng',
-    type: 'R',
-    dimension: 'PERSONA',
-  },
-  { content: 'Khép kín', type: 'R', dimension: 'PERSONA' },
-  {
-    content: 'Thích làm việc ngoài trời',
-    type: 'R',
-    dimension: 'PERSONA',
-  },
+  // ================= R – REALISTIC =================
+  // PERSONA
+  { content: 'Chơi thể thao', type: 'R', dimension: 'PERSONA' },
+  { content: 'Tham gia du lịch mạo hiểm', type: 'R', dimension: 'PERSONA' },
 
   // ABILITY
   {
-    content: 'Sửa chữa các thiết bị điện, ô tô, xe máy, xe đạp',
-    type: 'R',
-    dimension: 'ABILITY',
-  },
-  { content: 'Chơi một môn thể thao', type: 'R', dimension: 'ABILITY' },
-  {
-    content: 'Đọc bản vẽ hoặc bản thiết kế',
+    content: 'Sửa chữa đồ vật gia dụng trong gia đình',
     type: 'R',
     dimension: 'ABILITY',
   },
   {
-    content: 'Sử dụng, vận hành và bảo trì máy móc, thiết bị',
-    type: 'R',
-    dimension: 'ABILITY',
-  },
-  {
-    content: 'Sử dụng công cụ để tạo kiểu tóc mới',
-    type: 'R',
-    dimension: 'ABILITY',
-  },
-  {
-    content: 'Tự may áo, váy hoặc đầm cho mình',
+    content: 'Lắp ráp máy tính, điện tử, linh kiện',
     type: 'R',
     dimension: 'ABILITY',
   },
 
   // INTEREST
   {
-    content: 'Làm vườn hoặc trồng cây xanh, hoa kiểng',
+    content: 'Trồng và cắt tỉa hoa, cây cảnh',
     type: 'R',
     dimension: 'INTEREST',
   },
   {
-    content: 'Xây dựng hoặc lắp ráp mô hình',
-    type: 'R',
-    dimension: 'INTEREST',
-  },
-  {
-    content: 'Vận động tay chân để làm việc',
-    type: 'R',
-    dimension: 'INTEREST',
-  },
-  {
-    content: 'Tự ráp đồ nội thất như bàn, ghế, tủ',
-    type: 'R',
-    dimension: 'INTEREST',
-  },
-  { content: 'Nấu ăn hoặc làm bánh', type: 'R', dimension: 'INTEREST' },
-  {
-    content: 'Tham dự khóa học kỹ thuật (điện, sửa chữa máy móc)',
+    content: 'Sửa xe đạp, xe máy (các lỗi nhỏ)',
     type: 'R',
     dimension: 'INTEREST',
   },
 
   // ================= I – INVESTIGATIVE =================
   // PERSONA
-  { content: 'Hiểu biết rộng', type: 'I', dimension: 'PERSONA' },
-  { content: 'Thích làm việc một mình', type: 'I', dimension: 'PERSONA' },
-  { content: 'Khả năng phân tích cao', type: 'I', dimension: 'PERSONA' },
-  { content: 'Suy nghĩ logic', type: 'I', dimension: 'PERSONA' },
-  { content: 'Thích khoa học', type: 'I', dimension: 'PERSONA' },
   {
-    content: 'Có khả năng quan sát tốt',
+    content: 'Tìm hiểu cách thức hoạt động của não bộ, thần kinh',
     type: 'I',
     dimension: 'PERSONA',
   },
+  { content: 'Nghiên cứu tâm lý con người', type: 'I', dimension: 'PERSONA' },
 
   // ABILITY
-  { content: 'Suy nghĩ trừu tượng', type: 'I', dimension: 'ABILITY' },
   {
-    content: 'Giải các bài toán khó và phức tạp',
+    content: 'Tìm hiểu nguồn gốc của dịch bệnh và loài người',
     type: 'I',
     dimension: 'ABILITY',
   },
   {
-    content: 'Tiếp thu nhanh các lý thuyết khoa học',
-    type: 'I',
-    dimension: 'ABILITY',
-  },
-  {
-    content: 'Giải thích các công thức toán học',
-    type: 'I',
-    dimension: 'ABILITY',
-  },
-  { content: 'Phân tích dữ liệu', type: 'I', dimension: 'ABILITY' },
-  {
-    content: 'Tiến hành các thí nghiệm khoa học',
+    content: 'Nghiên cứu và thực hiện thí nghiệm hóa học',
     type: 'I',
     dimension: 'ABILITY',
   },
 
   // INTEREST
-  { content: 'Đặt câu hỏi', type: 'I', dimension: 'INTEREST' },
   {
-    content: 'Tìm hiểu nhiều ý kiến khác nhau về một vấn đề',
-    type: 'I',
-    dimension: 'INTEREST',
-  },
-  { content: 'Sử dụng máy vi tính', type: 'I', dimension: 'INTEREST' },
-  {
-    content: 'Đọc sách hoặc báo chuyên ngành kỹ thuật',
+    content: 'Đọc sách, tạp chí về những phát hiện khoa học mới',
     type: 'I',
     dimension: 'INTEREST',
   },
   {
-    content: 'Thiết lập đề tài nghiên cứu và khảo sát',
-    type: 'I',
-    dimension: 'INTEREST',
-  },
-  {
-    content: 'Tham quan bảo tàng khoa học hoặc phòng thí nghiệm',
+    content: 'Tìm hiểu về các hành tinh, vì sao, vũ trụ',
     type: 'I',
     dimension: 'INTEREST',
   },
 
   // ================= A – ARTISTIC =================
   // PERSONA
-  { content: 'Rất sáng tạo', type: 'A', dimension: 'PERSONA' },
-  { content: 'Giàu trí tưởng tượng', type: 'A', dimension: 'PERSONA' },
+  { content: 'Ca hát, khiêu vũ, nhảy múa', type: 'A', dimension: 'PERSONA' },
   {
-    content: 'Thích cải tiến và đổi mới',
+    content: 'Nêu quan điểm, suy nghĩ nghệ thuật qua tác phẩm',
     type: 'A',
     dimension: 'PERSONA',
   },
-  { content: 'Độc đáo và khác lạ', type: 'A', dimension: 'PERSONA' },
-  { content: 'Dễ xúc động', type: 'A', dimension: 'PERSONA' },
-  { content: 'Rất nhạy cảm', type: 'A', dimension: 'PERSONA' },
 
   // ABILITY
   {
-    content: 'Phác thảo, vẽ và tô tranh',
+    content: 'Thiết kế một tác phẩm nghệ thuật, tranh, ảnh',
     type: 'A',
     dimension: 'ABILITY',
   },
-  { content: 'Chơi một nhạc cụ', type: 'A', dimension: 'ABILITY' },
-  {
-    content: 'Viết truyện, thơ hoặc sáng tác nhạc',
-    type: 'A',
-    dimension: 'ABILITY',
-  },
-  {
-    content: 'Hát, diễn xuất hoặc nhảy múa',
-    type: 'A',
-    dimension: 'ABILITY',
-  },
-  {
-    content: 'Thiết kế quần áo hoặc nội thất',
-    type: 'A',
-    dimension: 'ABILITY',
-  },
-  {
-    content: 'Chụp ảnh với góc nhìn sáng tạo',
-    type: 'A',
-    dimension: 'ABILITY',
-  },
+  { content: 'Soạn hoặc chơi một bản nhạc', type: 'A', dimension: 'ABILITY' },
 
   // INTEREST
-  {
-    content: 'Tham gia khóa học thiết kế',
-    type: 'A',
-    dimension: 'INTEREST',
-  },
-  {
-    content: 'Học hát, nhạc, nhảy hoặc diễn xuất',
-    type: 'A',
-    dimension: 'INTEREST',
-  },
-  {
-    content: 'Làm đồ thủ công và tự làm quà tặng',
-    type: 'A',
-    dimension: 'INTEREST',
-  },
-  {
-    content: 'Đọc truyện viễn tưởng, kịch hoặc thơ ca',
-    type: 'A',
-    dimension: 'INTEREST',
-  },
-  {
-    content: 'Thể hiện bản thân một cách sáng tạo',
-    type: 'A',
-    dimension: 'INTEREST',
-  },
-  {
-    content: 'Xem hòa nhạc, kịch hoặc triển lãm nghệ thuật',
-    type: 'A',
-    dimension: 'INTEREST',
-  },
+  { content: 'Vẽ minh họa', type: 'A', dimension: 'INTEREST' },
+  { content: 'Xây dựng phim truyện', type: 'A', dimension: 'INTEREST' },
 
   // ================= S – SOCIAL =================
   // PERSONA
   {
-    content: 'Rất thân thiện và hòa đồng',
+    content: 'Giúp đỡ người khác đang gặp vấn đề cá nhân',
     type: 'S',
     dimension: 'PERSONA',
   },
-  { content: 'Dễ thấu hiểu người khác', type: 'S', dimension: 'PERSONA' },
-  { content: 'Hào phóng', type: 'S', dimension: 'PERSONA' },
-  { content: 'Hay giúp đỡ người khác', type: 'S', dimension: 'PERSONA' },
-  { content: 'Có tinh thần đồng đội', type: 'S', dimension: 'PERSONA' },
-  { content: 'Dễ tha thứ', type: 'S', dimension: 'PERSONA' },
+  {
+    content: 'Lắng nghe tâm sự, vấn đề cá nhân của người khác',
+    type: 'S',
+    dimension: 'PERSONA',
+  },
 
   // ABILITY
   {
-    content: 'Chỉ dẫn hoặc dạy người khác',
+    content: 'Tư vấn, hướng dẫn công việc cho người khác',
     type: 'S',
     dimension: 'ABILITY',
   },
   {
-    content: 'Điều hành các cuộc thảo luận',
-    type: 'S',
-    dimension: 'ABILITY',
-  },
-  {
-    content: 'Hòa giải mâu thuẫn hoặc tranh chấp',
-    type: 'S',
-    dimension: 'ABILITY',
-  },
-  {
-    content: 'Diễn đạt suy nghĩ và cảm xúc rõ ràng',
-    type: 'S',
-    dimension: 'ABILITY',
-  },
-  {
-    content: 'Hợp tác tốt với người khác',
-    type: 'S',
-    dimension: 'ABILITY',
-  },
-  {
-    content: 'Chơi môn thể thao có tính đồng đội',
+    content: 'Giải quyết mâu thuẫn giữa mọi người',
     type: 'S',
     dimension: 'ABILITY',
   },
 
   // INTEREST
-  { content: 'Làm việc nhóm', type: 'S', dimension: 'INTEREST' },
   {
-    content: 'Tham gia hoạt động tình nguyện cộng đồng',
+    content: 'Tham gia, giúp đỡ trong dự án phát triển cộng đồng',
     type: 'S',
     dimension: 'INTEREST',
   },
-  {
-    content: 'Gặp gỡ và làm quen bạn mới',
-    type: 'S',
-    dimension: 'INTEREST',
-  },
-  {
-    content: 'Lắng nghe và tư vấn cho người khác',
-    type: 'S',
-    dimension: 'INTEREST',
-  },
-  {
-    content: 'Đóng góp trong các cuộc thảo luận',
-    type: 'S',
-    dimension: 'INTEREST',
-  },
-  {
-    content: 'Tham gia hội thảo về phát triển cộng đồng',
-    type: 'S',
-    dimension: 'INTEREST',
-  },
+  { content: 'Kết nối mọi người với nhau', type: 'S', dimension: 'INTEREST' },
 
   // ================= E – ENTERPRISING =================
-  {
-    content: 'Tôi là người thích phiêu lưu',
-    type: 'E',
-    dimension: 'PERSONA',
-  },
-  {
-    content: 'Tôi là người quyết đoán',
-    type: 'E',
-    dimension: 'PERSONA',
-  },
-  {
-    content: 'Tôi thuộc dạng nổi tiếng ở trường',
-    type: 'E',
-    dimension: 'PERSONA',
-  },
-  {
-    content: 'Tôi là người có sức thuyết phục',
-    type: 'E',
-    dimension: 'PERSONA',
-  },
-  {
-    content: 'Tôi là người có nhiều hoài bão và tham vọng',
-    type: 'E',
-    dimension: 'PERSONA',
-  },
-  {
-    content: 'Tôi thích giao du và kết bạn',
-    type: 'E',
-    dimension: 'PERSONA',
-  },
-
-  // ABILITY
-  {
-    content: 'Tôi có thể khởi đầu hoặc đề xuất các dự án mới',
-    type: 'E',
-    dimension: 'ABILITY',
-  },
-  {
-    content: 'Tôi có thể thuyết phục người khác làm việc theo ý của mình',
-    type: 'E',
-    dimension: 'ABILITY',
-  },
-  {
-    content: 'Tôi có thể lãnh đạo một nhóm',
-    type: 'E',
-    dimension: 'ABILITY',
-  },
-  {
-    content: 'Tôi có thể bán hàng hoặc quảng bá ý tưởng',
-    type: 'E',
-    dimension: 'ABILITY',
-  },
-  {
-    content: 'Tôi có thể lập kế hoạch hoặc chiến lược để đạt mục tiêu',
-    type: 'E',
-    dimension: 'ABILITY',
-  },
-  {
-    content: 'Tôi có thể điều hành hoạt động kinh doanh của gia đình',
-    type: 'E',
-    dimension: 'ABILITY',
-  },
-
-  // INTEREST
-  {
-    content: 'Tôi thích có quyền lực hoặc địa vị quan trọng',
-    type: 'E',
-    dimension: 'INTEREST',
-  },
-  {
-    content: 'Tôi thích đưa ra quyết định có ảnh hưởng đến người khác',
-    type: 'E',
-    dimension: 'INTEREST',
-  },
-  {
-    content:
-      'Tôi thích giành chiến thắng trong các giải thưởng lãnh đạo hoặc bán hàng',
-    type: 'E',
-    dimension: 'INTEREST',
-  },
-  {
-    content: 'Tôi thích gặp gỡ những người quan trọng',
-    type: 'E',
-    dimension: 'INTEREST',
-  },
-  {
-    content:
-      'Tôi thích tham gia các khóa học về kinh doanh, marketing hoặc bán hàng',
-    type: 'E',
-    dimension: 'INTEREST',
-  },
-  {
-    content: 'Tôi thích đọc tạp chí về kinh doanh',
-    type: 'E',
-    dimension: 'INTEREST',
-  },
-
-  // =======================
-  // NHÓM C – CONVENTIONAL
-  // =======================
-
   // PERSONA
   {
-    content: 'Tôi là người gọn gàng, ngăn nắp',
+    content: 'Tổ chức chuyến đi chơi cho một nhóm người',
+    type: 'E',
+    dimension: 'PERSONA',
+  },
+  {
+    content: 'Thuyết phục người khác theo ý mình',
+    type: 'E',
+    dimension: 'PERSONA',
+  },
+
+  // ABILITY
+  {
+    content: 'Điều hành nhân sự trong một nhóm, dự án hoặc tổ chức',
+    type: 'E',
+    dimension: 'ABILITY',
+  },
+  {
+    content: 'Lên kế hoạch làm việc cho người khác',
+    type: 'E',
+    dimension: 'ABILITY',
+  },
+
+  // INTEREST
+  {
+    content: 'Tham gia ban đại diện học sinh ở trường',
+    type: 'E',
+    dimension: 'INTEREST',
+  },
+  {
+    content: 'Kiếm tiền bằng cách làm thêm, kinh doanh',
+    type: 'E',
+    dimension: 'INTEREST',
+  },
+
+  // ================= C – CONVENTIONAL =================
+  // PERSONA
+  {
+    content: 'Dò lỗi chính tả trong văn bản, bài viết',
     type: 'C',
     dimension: 'PERSONA',
   },
   {
-    content: 'Tôi làm việc theo nguyên tắc, có trình tự và kế hoạch',
-    type: 'C',
-    dimension: 'PERSONA',
-  },
-  {
-    content: 'Tôi là người chính xác',
-    type: 'C',
-    dimension: 'PERSONA',
-  },
-  {
-    content: 'Tôi thích làm việc với dữ liệu, con số và văn bản',
-    type: 'C',
-    dimension: 'PERSONA',
-  },
-  {
-    content: 'Tôi tuân thủ nguyên tắc',
-    type: 'C',
-    dimension: 'PERSONA',
-  },
-  {
-    content: 'Tôi là người chu đáo và tỉ mỉ',
+    content: 'Hoàn tất bài tập theo đúng hạn được giao',
     type: 'C',
     dimension: 'PERSONA',
   },
 
   // ABILITY
   {
-    content: 'Tôi có thể làm việc tốt trong khuôn khổ hệ thống',
+    content: 'Lập kế hoạch, tính toán ngân sách thu chi',
     type: 'C',
     dimension: 'ABILITY',
   },
   {
-    content: 'Tôi có thể giải quyết công việc giấy tờ nhanh chóng và ngăn nắp',
-    type: 'C',
-    dimension: 'ABILITY',
-  },
-  {
-    content: 'Tôi có thể thực hiện các công việc đòi hỏi chú ý đến chi tiết',
-    type: 'C',
-    dimension: 'ABILITY',
-  },
-  {
-    content: 'Tôi có thể tổ chức các hoạt động hoặc sự kiện',
-    type: 'C',
-    dimension: 'ABILITY',
-  },
-  {
-    content: 'Tôi có thể gõ nhanh hoặc viết tốc ký',
-    type: 'C',
-    dimension: 'ABILITY',
-  },
-  {
-    content: 'Tôi có thể lưu trữ dữ liệu và hồ sơ chính xác',
+    content: 'Làm thủ quỹ, thống kê chi tiêu',
     type: 'C',
     dimension: 'ABILITY',
   },
 
   // INTEREST
-  {
-    content: 'Tôi thích sử dụng các thiết bị xử lý dữ liệu',
-    type: 'C',
-    dimension: 'INTEREST',
-  },
-  {
-    content: 'Tôi thích sưu tầm đồ kỷ niệm',
-    type: 'C',
-    dimension: 'INTEREST',
-  },
-  {
-    content: 'Tôi thích học và tìm hiểu các thủ tục, quy định và luật lệ',
-    type: 'C',
-    dimension: 'INTEREST',
-  },
-  {
-    content: 'Tôi thích sắp xếp nhà cửa hoặc nơi làm việc',
-    type: 'C',
-    dimension: 'INTEREST',
-  },
-  {
-    content: 'Tôi thích chơi trò tìm sự khác biệt giữa hai hình ảnh',
-    type: 'C',
-    dimension: 'INTEREST',
-  },
-  {
-    content: 'Tôi thích làm việc dựa trên hướng dẫn cụ thể',
-    type: 'C',
-    dimension: 'INTEREST',
-  },
+  { content: 'Giữ và sắp xếp hồ sơ', type: 'C', dimension: 'INTEREST' },
+  { content: 'Tạo báo cáo chi tiết', type: 'C', dimension: 'INTEREST' },
 ];
 
 export const hollandCases: Prisma.HollandCaseCreateInput[] = [

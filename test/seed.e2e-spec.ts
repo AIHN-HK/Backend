@@ -42,8 +42,8 @@ describe('seed against a migrated isolated PostgreSQL database and real API', ()
   it('fills an empty DB with real reference data and no accounts by default', async () => {
     const result = await seedDatabase(fixture.prisma, { initialOnly: true });
     expect(result.reference).toMatchObject({
-      questions: 108,
-      questionsAdded: 108,
+      questions: 36,
+      questionsAdded: 36,
       topCodes: 6,
       priorities: 6,
     });
@@ -80,7 +80,7 @@ describe('seed against a migrated isolated PostgreSQL database and real API', ()
     const guest = await request(fixture.origin)
       .get('/api/v1/guest-assessment/catalog')
       .expect(200);
-    expect(guest.body.data.questions).toHaveLength(108);
+    expect(guest.body.data.questions).toHaveLength(36);
   });
 
   it('skips initialized question and career data when repeating setup', async () => {
@@ -98,7 +98,7 @@ describe('seed against a migrated isolated PostgreSQL database and real API', ()
       await expect(
         seedDatabase(fixture.prisma, { initialOnly: true }),
       ).resolves.toEqual({ reference: null, careers: null });
-      expect(await fixture.prisma.question.count()).toBe(108);
+      expect(await fixture.prisma.question.count()).toBe(36);
       const stored = await fixture.prisma.skill.findUniqueOrThrow({
         where: { id: skill.id },
       });
@@ -129,7 +129,7 @@ describe('seed against a migrated isolated PostgreSQL database and real API', ()
     });
     const result = await seedReferenceData(fixture.prisma);
     expect(result.questionsAdded).toBe(1);
-    expect(result.questions).toBe(108);
+    expect(result.questions).toBe(36);
     expect(
       (await fixture.prisma.topCode.findUniqueOrThrow({ where: { code: 'I' } }))
         .title,
@@ -149,10 +149,10 @@ describe('seed against a migrated isolated PostgreSQL database and real API', ()
       seedReferenceData(fixture.prisma),
       seedReferenceData(fixture.prisma),
     ]);
-    expect(await fixture.prisma.question.count()).toBe(108);
+    expect(await fixture.prisma.question.count()).toBe(36);
   });
 
-  it('preserves 108 active questions and assessment readiness after editing question content and re-seeding', async () => {
+  it('preserves 36 active questions and assessment readiness after editing question content and re-seeding', async () => {
     const question = await fixture.prisma.question.findFirstOrThrow({
       where: { retiredAt: null },
     });
@@ -164,14 +164,14 @@ describe('seed against a migrated isolated PostgreSQL database and real API', ()
     try {
       const result = await seedDatabase(fixture.prisma, {});
       expect(result.reference?.questionsAdded).toBe(0);
-      expect(result.reference?.questions).toBe(108);
+      expect(result.reference?.questions).toBe(36);
       expect(
         await fixture.prisma.question.count({ where: { retiredAt: null } }),
-      ).toBe(108);
+      ).toBe(36);
       const catalog = await request(fixture.origin)
         .get('/api/v1/guest-assessment/catalog')
         .expect(200);
-      expect(catalog.body.data.questions).toHaveLength(108);
+      expect(catalog.body.data.questions).toHaveLength(36);
       expect(
         catalog.body.data.questions.some(
           (item: { id: number; content: string }) =>
@@ -204,7 +204,7 @@ describe('seed against a migrated isolated PostgreSQL database and real API', ()
     expect(await counts()).toMatchObject({
       users: 2,
       attempts: 2,
-      answers: 216,
+      answers: 72,
       results: 2,
       snapshots: 2,
       runs: 1,
@@ -241,7 +241,7 @@ describe('seed against a migrated isolated PostgreSQL database and real API', ()
       const data = snapshot.snapshot as {
         questions: { answerValue: number }[];
       };
-      expect(data.questions).toHaveLength(108);
+      expect(data.questions).toHaveLength(36);
       expect(
         data.questions.every((q) => q.answerValue === 0 || q.answerValue === 1),
       ).toBe(true);
@@ -350,7 +350,7 @@ describe('seed against a migrated isolated PostgreSQL database and real API', ()
     }).toEqual({ status: 0, error: '' });
     expect(await counts()).toMatchObject({
       users: 2,
-      questions: 108,
+      questions: 36,
       careers: 923,
       attempts: 2,
       runs: 1,

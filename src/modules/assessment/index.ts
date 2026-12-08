@@ -9,4 +9,8 @@ export type {
   AnalyzeMeta,
 } from './domain/riasec.types';
 export { QuestionDimension } from './domain/question-dimension';
-export { assertReadyQuestionBank } from './question-bank';
+export {
+  assertReadyQuestionBank,
+  QUESTIONS_PER_RIASEC_GROUP,
+  TOTAL_ASSESSMENT_QUESTIONS,
+} from './question-bank';

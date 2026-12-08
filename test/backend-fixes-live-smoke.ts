@@ -346,7 +346,7 @@ async function main() {
     const dimensions = ['PERSONA', 'ABILITY', 'INTEREST'] as const;
     await prisma.question.createMany({
       data: ['R', 'I', 'A', 'S', 'E', 'C'].flatMap((type) =>
-        Array.from({ length: 18 }, (_, index) => ({
+        Array.from({ length: 6 }, (_, index) => ({
           content: `${type} fixture ${index + 1}`,
           type,
           dimension: dimensions[index % dimensions.length],

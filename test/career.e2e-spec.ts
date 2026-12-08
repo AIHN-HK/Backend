@@ -45,7 +45,7 @@ describe('career journey against migrated PostgreSQL, Redis, Bull and local AI p
     });
     await fixture.prisma.question.createMany({
       data: codes.flatMap((type) =>
-        Array.from({ length: 18 }, (_, i) => ({
+        Array.from({ length: 6 }, (_, i) => ({
           content: `Fixture ${type} ${i}`,
           type,
           dimension: 'INTEREST' as const,
@@ -165,14 +165,14 @@ describe('career journey against migrated PostgreSQL, Redis, Bull and local AI p
     ).toBe(true);
     expect(JSON.stringify(registered.body)).not.toContain(input.password);
   });
-  it('completes all 108 boolean fixture questions and reads owned result/history', async () => {
+  it('completes all 36 boolean fixture questions and reads owned result/history', async () => {
     const attempt = await request(fixture.origin)
       .post('/api/v1/test-session')
       .auth(access, { type: 'bearer' })
       .send({})
       .expect(201);
     attemptId = attempt.body.data.id;
-    expect(attempt.body.data.totalQuestions).toBe(108);
+    expect(attempt.body.data.totalQuestions).toBe(36);
     const questions = await fixture.prisma.question.findMany({
       orderBy: { id: 'asc' },
     });

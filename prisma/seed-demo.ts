@@ -119,8 +119,8 @@ export async function seedDemoData(
       const calculator = new ScoreCalculatorService();
       const attempts = [];
       const patterns: RiasecScore[] = [
-        { R: 4, I: 10, A: 5, S: 8, E: 3, C: 6 },
-        { R: 5, I: 14, A: 9, S: 11, E: 4, C: 7 },
+        { R: 1, I: 4, A: 2, S: 3, E: 1, C: 2 },
+        { R: 2, I: 5, A: 3, S: 4, E: 1, C: 2 },
       ];
       for (const [index, preferred] of patterns.entries()) {
         const seedKey = `aihn-demo-assessment-v1-${index}`;
