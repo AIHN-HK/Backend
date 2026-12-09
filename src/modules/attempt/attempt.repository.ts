@@ -49,6 +49,19 @@ export class AttemptRepository {
       },
     });
   }
+  async countCompletedUpTo(userId: number, finishAt: Date, attemptId: number) {
+    return this.prismaService.attempt.count({
+      where: {
+        userId,
+        finishAt: { not: null },
+        result: { isNot: null },
+        OR: [
+          { finishAt: { lt: finishAt } },
+          { finishAt, id: { lte: attemptId } },
+        ],
+      },
+    });
+  }
   async getAttemptHistory(
     userId: number,
     limit: number,

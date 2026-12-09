@@ -72,7 +72,9 @@ export async function seedReferenceData(db: PrismaClient, initialOnly = false) {
           retiredAt: true,
         },
       });
-      const existing = new Set(stored.map(identity));
+      const existing = new Set(
+        stored.filter((q) => q.retiredAt === null).map(identity),
+      );
       const targetByType = new Map<string, number>();
       for (const q of hollandQuestions) {
         targetByType.set(q.type, (targetByType.get(q.type) ?? 0) + 1);
@@ -83,7 +85,7 @@ export async function seedReferenceData(db: PrismaClient, initialOnly = false) {
           activeByType.set(q.type, (activeByType.get(q.type) ?? 0) + 1);
         }
       }
-      // Keep active question counts balanced at 18/type so re-seeding after admin edits
+      // Keep active question counts balanced at 6/type so re-seeding after admin edits
       // does not re-insert original wording alongside edited questions.
       const remainingByType = new Map<string, number>();
       for (const [type, target] of targetByType) {

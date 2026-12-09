@@ -16,6 +16,7 @@ import { TokenService } from 'src/core/services/token.service';
 import { OtpService } from '../otp';
 import { OtpType } from 'src/core/types/otp.type';
 import { ResetPasswordDto } from './dto/reset_password.dto';
+import { ChangePasswordDto } from './dto/change-password.dto';
 import { MailService } from 'src/core/services/mail_service';
 import { RedisService } from 'src/core/redis/redis.service';
 // import { RegisterLockService } from './register-lock.service';
@@ -76,6 +77,52 @@ export class AuthService {
     );
     await this.invalidateContext(user.id);
     return { reset: true };
+  }
+
+  async changePassword(userId: number, data: ChangePasswordDto) {
+    if (data.newPassword !== data.confirmPassword) {
+      throw new BadRequestException('Hai mật khẩu mới chưa khớp.');
+    }
+    if (data.currentPassword === data.newPassword) {
+      throw new BadRequestException(
+        'Mật khẩu mới phải khác mật khẩu hiện tại.',
+      );
+    }
+
+    const user = await this.usersRepository.findById(userId);
+    if (!user) {
+      throw new UnauthorizedException('User not found');
+    }
+
+    const isCurrentValid = await this.hashService.compare(
+      data.currentPassword,
+      user.password,
+    );
+    if (!isCurrentValid) {
+      throw new UnauthorizedException('Mật khẩu hiện tại không đúng.');
+    }
+
+    const hashedPassword = await this.hashService.hash(data.newPassword);
+    const tokens = await this.generateTokens(
+      user.id,
+      user.email,
+      user.role,
+      false,
+    );
+    const expiresAt = this.calculateExpirationDate(
+      this.configService.get<string>('JWT_REFRESH_EXPIRATION'),
+    );
+
+    await this.authRepository.changePassword(user.id, hashedPassword, {
+      token: tokens.refreshToken,
+      expiresAt,
+    });
+    await this.invalidateContext(user.id);
+
+    return {
+      changed: true,
+      ...tokens,
+    };
   }
 
   async register(registerDto: RegisterDto) {

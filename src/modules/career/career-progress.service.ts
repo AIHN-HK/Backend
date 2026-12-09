@@ -121,13 +121,16 @@ export class CareerProgressService {
     );
     return localizedGoal(updated);
   }
+  remove(userId: number, goalId: string, revision: number) {
+    return this.repository.remove(userId, goalId, revision);
+  }
   async analytics(userId: number) {
     const [attempts, counts, goals] = await Promise.all([
       this.repository.timeline(userId),
       this.repository.counts(userId),
       this.goals(userId),
     ]);
-    const timeline = attempts.map((a) => {
+    const timeline = attempts.map((a, index) => {
       const r = a.result!;
       const scores: Vector = {
         R: r.scoreR,
@@ -139,6 +142,7 @@ export class CareerProgressService {
       };
       return {
         attemptId: a.id,
+        attemptNumber: Math.max(1, counts.assessments - index),
         finishAt: a.finishAt,
         topCode: r.topCode,
         scores,

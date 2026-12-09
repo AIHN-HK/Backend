@@ -41,7 +41,7 @@ describe('admin dashboard contract', () => {
       },
       findFirst: async ({ where }: any) => (where.id === 1 ? user : null),
     },
-    question: { count: async () => 108, findMany: async () => [] },
+    question: { count: async () => 36, findMany: async () => [] },
     attempt: {
       count: async ({ where }: any) => (where.finishAt === null ? 0 : 1),
       findMany: async () => [
@@ -138,7 +138,7 @@ describe('admin dashboard contract', () => {
       students: 1,
       completedTests: 1,
       chatSessions: 3,
-      questions: 108,
+      questions: 36,
     });
     expect(body.recentAttempts[0].id).toBe(7);
   });
@@ -302,7 +302,7 @@ describe('question bank integrity', () => {
 describe('attempt creation uses the same serializable boundary as bank changes', () => {
   it('pins the current questions when creating a new attempt', async () => {
     const types = ['I', 'R', 'A', 'S', 'E', 'C'];
-    const questionSet = Array.from({ length: 108 }, (_, i) => ({
+    const questionSet = Array.from({ length: 36 }, (_, i) => ({
       id: i + 1,
       type: types[i % types.length],
       content: `Question ${i + 1}`,
@@ -326,7 +326,7 @@ describe('attempt creation uses the same serializable boundary as bank changes',
     const repo = new SessionRepository(db);
     expect(await (repo as any).create(1)).toEqual({
       id: 7,
-      totalQuestions: 108,
+      totalQuestions: 36,
       priorityOrder: 'IRASEC',
       userId: 1,
       questionSet,

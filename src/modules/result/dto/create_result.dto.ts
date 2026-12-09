@@ -16,11 +16,6 @@ export class CreateResultDto {
   @IsString()
   topCode: string; // ví dụ: "RIA"
 }
-export class createResultInput {
-  @IsNumber()
-  @Type(() => Number)
-  attemptId: number;
-}
 export interface QuestionSnapshot {
   id: number;
   content: string;

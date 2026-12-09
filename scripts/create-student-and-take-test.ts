@@ -154,8 +154,8 @@ async function main() {
     const totalQuestions = startData.data?.totalQuestions;
     console.log(`✅ Đã tạo bài test: Attempt ID = ${attemptId}, Tổng số câu hỏi = ${totalQuestions}\n`);
 
-    // 4. Lấy toàn bộ câu hỏi (108 câu)
-    console.log('4. Tải danh sách 108 câu hỏi trắc nghiệm RIASEC...');
+    // 4. Lấy toàn bộ câu hỏi (36 câu)
+    console.log('4. Tải danh sách 36 câu hỏi trắc nghiệm RIASEC...');
     const questions = await prisma.question.findMany({
       where: { retiredAt: null },
       orderBy: { id: 'asc' },
@@ -164,21 +164,21 @@ async function main() {
     console.log(`- Đã tải ${questions.length} câu hỏi từ cơ sở dữ liệu.`);
 
     // 5. Chuẩn bị câu trả lời theo hồ sơ RIA (Kỹ sư / Công nghệ thực hành)
-    // R (Realistic): 15/18 (thích máy móc, kỹ thuật, thực hành)
-    // I (Investigative): 13/18 (thích tư duy logic, nghiên cứu, khoa học)
-    // A (Artistic): 10/18 (thích sáng tạo, thiết kế)
-    // E (Enterprising): 7/18
-    // C (Conventional): 6/18
-    // S (Social): 5/18
+    // R (Realistic): 5/6 (thích máy móc, kỹ thuật, thực hành)
+    // I (Investigative): 4/6 (thích tư duy logic, nghiên cứu, khoa học)
+    // A (Artistic): 3/6 (thích sáng tạo, thiết kế)
+    // E (Enterprising): 2/6
+    // C (Conventional): 2/6
+    // S (Social): 1/6
     console.log('5. Giả lập câu trả lời trắc nghiệm chuẩn RIASEC (Profile định hướng RIA)...');
 
     const targetCounts: Record<string, number> = {
-      R: 15,
-      I: 13,
-      A: 10,
-      E: 7,
-      C: 6,
-      S: 5,
+      R: 5,
+      I: 4,
+      A: 3,
+      E: 2,
+      C: 2,
+      S: 1,
     };
 
     const currentCounts: Record<string, number> = {

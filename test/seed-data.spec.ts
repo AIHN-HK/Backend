@@ -13,18 +13,18 @@ import {
 import { PrismaClient } from '@prisma/client';
 
 describe('reproducible initial data', () => {
-  it('retains all 108 canonical questions and six complete RIASEC groups', () => {
-    expect(hollandQuestions).toHaveLength(108);
+  it('retains all 36 canonical questions and six complete RIASEC groups', () => {
+    expect(hollandQuestions).toHaveLength(36);
     expect(
       new Set(
         hollandQuestions.map((q) =>
           JSON.stringify([q.content, q.type, q.dimension]),
         ),
       ).size,
-    ).toBe(108);
+    ).toBe(36);
     for (const type of ['R', 'I', 'A', 'S', 'E', 'C']) {
       const group = hollandQuestions.filter((q) => q.type === type);
-      expect(group).toHaveLength(18);
+      expect(group).toHaveLength(6);
       expect(new Set(group.map((q) => q.dimension))).toEqual(
         new Set(['PERSONA', 'ABILITY', 'INTEREST']),
       );

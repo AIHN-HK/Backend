@@ -122,22 +122,32 @@ export class TestSessionService {
         }
       }
       // Bước 3: Chỉ 2 DB calls tổng cộng (hoặc ít hơn nếu không có loại đó)
-      const [hollandResults, normalResults] = await Promise.all([
-        hollandConditions.size > 0
-          ? this.topcodeRepository.findHollandByConditions([
-              ...hollandConditions,
-            ])
-          : Promise.resolve([]),
-        normalCodes.size > 0
-          ? this.resultRepository.findAnalyzeCodes([...normalCodes])
-          : Promise.resolve([]),
-      ]);
+      const firstAttempt = itemMetas[0]?.h;
+      const [hollandResults, normalResults, headAttemptNumber] =
+        await Promise.all([
+          hollandConditions.size > 0
+            ? this.topcodeRepository.findHollandByConditions([
+                ...hollandConditions,
+              ])
+            : Promise.resolve([]),
+          normalCodes.size > 0
+            ? this.resultRepository.findAnalyzeCodes([...normalCodes])
+            : Promise.resolve([]),
+          firstAttempt?.finishAt &&
+          typeof this.attemptRepository.countCompletedUpTo === 'function'
+            ? this.attemptRepository.countCompletedUpTo(
+                userId,
+                firstAttempt.finishAt,
+                firstAttempt.id,
+              )
+            : Promise.resolve(undefined),
+        ]);
       // Bước 4: Tạo Map để lookup O(1)
       const hollandMap = new Map(hollandResults.map((r) => [r.condition, r]));
       const normalMap = new Map(normalResults.map((r) => [r.code, r]));
       // Bước 5: Map kết quả, không còn DB call nữa
       const formattedHistory = itemMetas
-        .map(({ h, meta }) => {
+        .map(({ h, meta }, index) => {
           let analyzeData: AnalyzeDataDto | null = null;
           if (
             meta.type === 'ALL_HIGH' ||
@@ -148,7 +158,11 @@ export class TestSessionService {
           } else if (meta.type === 'NORMAL') {
             analyzeData = normalMap.get(meta.codes[0]) ?? null;
           }
-          return mapAttemptToHistoryItem(h, meta, analyzeData);
+          const attemptNumber =
+            headAttemptNumber !== undefined
+              ? Math.max(1, headAttemptNumber - index)
+              : undefined;
+          return mapAttemptToHistoryItem(h, meta, analyzeData, attemptNumber);
         })
         .filter((i): i is HistoryItemDto => i !== null);
       const lastItem = items[items.length - 1];

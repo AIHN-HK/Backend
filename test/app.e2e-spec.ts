@@ -115,7 +115,7 @@ describe('built AppModule HTTP contract with isolated DB/Redis', () => {
   it('paginates owned sessions and messages through ties at the same timestamp', async () => {
     const createdAt = new Date('2026-11-30T10:00:00Z');
     const attempt = await fixture.prisma.attempt.create({
-      data: { userId: ownerId, totalQuestions: 108 },
+      data: { userId: ownerId, totalQuestions: 36 },
     });
     await fixture.prisma.chatSession.createMany({
       data: Array.from({ length: 51 }, () => ({
@@ -197,7 +197,7 @@ describe('built AppModule HTTP contract with isolated DB/Redis', () => {
       userId: disposable.id,
     });
     const attempt = await fixture.prisma.attempt.create({
-      data: { userId: disposable.id, totalQuestions: 108 },
+      data: { userId: disposable.id, totalQuestions: 36 },
     });
     await fixture.prisma.chatSession.create({
       data: {

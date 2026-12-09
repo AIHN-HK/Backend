@@ -90,7 +90,7 @@ async function main() {
       });
     await fixture.prisma.question.createMany({
       data: codes.flatMap((type) =>
-        Array.from({ length: 18 }, (_, i) => ({
+        Array.from({ length: 6 }, (_, i) => ({
           content: `Browser fixture ${type} ${i}`,
           type,
           dimension: 'INTEREST' as const,
@@ -189,7 +189,7 @@ async function main() {
       ).length;
       await admin
         .getByLabel(new RegExp(`^${code} ·`))
-        .fill(((yes / 18) * 7).toFixed(2));
+        .fill(((yes / 6) * 7).toFixed(2));
     }
     await admin.getByLabel('Thêm kỹ năng').selectOption('2.B.3.e');
     await admin.getByLabel('Mức yêu cầu /5').fill('3');
@@ -245,7 +245,7 @@ async function main() {
     });
     await login(page, owner.email);
     await expect(page).toHaveURL(/\/dashboard$/);
-    stage = 'assessment-108';
+    stage = 'assessment-36';
     await page.goto(origin + '/assessment');
     await page.getByRole('button', { name: 'Bắt đầu', exact: true }).click();
     for (let index = 0; index < questions.length; index++) {
@@ -405,7 +405,7 @@ async function main() {
           careers: await fixture.prisma.career.count(),
           skills: 35,
           assessment:
-            '108 binary fixture questions completed through the real React UI',
+            '36 binary fixture questions completed through the real React UI',
           recommendations: await fixture.prisma.recommendationRun.count(),
           goals: await fixture.prisma.careerGoal.count(),
           completedTasks: 1,

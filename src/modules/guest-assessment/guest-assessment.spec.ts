@@ -9,7 +9,7 @@ import { GuestPreviewDto } from './guest-assessment.dto';
 import { RIASEC_KEYS, ScoreCalculatorService } from '../assessment';
 import { IS_PUBLIC_KEY } from '../../core/decorators/public.decorator';
 
-const questions = Array.from({ length: 108 }, (_, i) => ({
+const questions = Array.from({ length: 36 }, (_, i) => ({
   id: i + 1,
   content: `Question ${i + 1}`,
   type: String(RIASEC_KEYS[i % RIASEC_KEYS.length]),
@@ -65,7 +65,7 @@ describe('guest assessment signed preview', () => {
     repository.catalog.mockResolvedValueOnce([
       questions.map((question) => ({
         ...question,
-        content: 'x'.repeat(435),
+        content: 'x'.repeat(1515),
       })),
       priorities,
     ]);

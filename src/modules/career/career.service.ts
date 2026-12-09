@@ -268,15 +268,25 @@ export class CareerService {
       } as unknown as Prisma.InputJsonValue,
       items: items as unknown as Prisma.InputJsonValue,
     });
-    return localizedRun(run);
+    return this.withAttemptNumber(userId, localizedRun(run));
   }
   async latest(userId: number) {
     const run = await this.repository.latestRun(userId);
-    return run ? localizedRun(run) : run;
+    return run ? this.withAttemptNumber(userId, localizedRun(run)) : run;
   }
   async run(userId: number, id: string) {
     const run = await this.repository.run(userId, id);
     if (!run) throw new NotFoundException('Recommendation not found');
-    return localizedRun(run);
+    return this.withAttemptNumber(userId, localizedRun(run));
+  }
+  private async withAttemptNumber<T extends { attemptId: number }>(
+    userId: number,
+    run: T,
+  ): Promise<T & { attemptNumber?: number }> {
+    const attemptNumber =
+      typeof this.repository.attemptNumber === 'function'
+        ? await this.repository.attemptNumber(userId, run.attemptId)
+        : null;
+    return attemptNumber ? { ...run, attemptNumber } : run;
   }
 }

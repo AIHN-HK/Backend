@@ -35,11 +35,6 @@ export type ChatEndEvent =
 export interface ChatProfile {
   career_context?: unknown;
 }
-export interface PendingChatMessage {
-  id: number;
-  role: string | null;
-  content: string;
-}
 export interface ChatContext {
   profile_json: ChatProfile;
   test_json: Omit<
