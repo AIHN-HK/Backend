@@ -1,3 +1,4 @@
+import { ConflictException, NotFoundException } from '@nestjs/common';
 import { CareerProgressRepository } from './career-progress.repository';
 
 it('reopens later phases when regeneration adds a prerequisite and keeps their evidence', async () => {
@@ -137,4 +138,37 @@ it('lists every owned goal and looks up an older goal by owner and ID', async ()
     where: { userId: 1, id: '50' },
     select: { careerId: true },
   });
+});
+
+it('deletes only an owned goal at the expected revision', async () => {
+  const findFirst = jest.fn();
+  const deleteMany = jest.fn();
+  const repository = new CareerProgressRepository({
+    $transaction: async (operation) =>
+      operation({
+        careerGoal: { findFirst, deleteMany },
+      }),
+  } as any);
+
+  findFirst.mockResolvedValueOnce({ id: 'goal' });
+  deleteMany.mockResolvedValueOnce({ count: 1 });
+  await expect(repository.remove(1, 'goal', 2)).resolves.toEqual({
+    id: 'goal',
+    deleted: true,
+  });
+  expect(deleteMany).toHaveBeenCalledWith({
+    where: { id: 'goal', userId: 1, revision: 2 },
+  });
+
+  findFirst.mockResolvedValueOnce(null);
+  await expect(repository.remove(1, 'goal', 2)).rejects.toThrow(
+    NotFoundException,
+  );
+  expect(deleteMany).toHaveBeenCalledTimes(1);
+
+  findFirst.mockResolvedValueOnce({ id: 'goal' });
+  deleteMany.mockResolvedValueOnce({ count: 0 });
+  await expect(repository.remove(1, 'goal', 1)).rejects.toThrow(
+    ConflictException,
+  );
 });

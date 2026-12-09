@@ -24,6 +24,7 @@ import { SendOtpDto, VerifyOtpDto } from './dto/send-otp';
 import { OtpThrottlerGuard } from 'src/core/guards/otp-throttler.guard';
 import { Throttle } from '@nestjs/throttler';
 import { ResetPasswordDto } from './dto/reset_password.dto';
+import { ChangePasswordDto } from './dto/change-password.dto';
 import { ResponseMessage } from 'src/core/decorators/response-message.decorator';
 import { Roles } from 'src/core/decorators/roles.decorator';
 import { UserRole } from 'src/core/types/user.type';
@@ -115,6 +116,28 @@ export class AuthController {
     );
 
     return { accessToken, refreshToken };
+  }
+
+  @Post('change-password')
+  @HttpCode(HttpStatus.OK)
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
+  @ApiBearerAuth('JWT-auth')
+  @ResponseMessage('Đổi mật khẩu thành công.')
+  @ApiOperation({ summary: 'Change current user password' })
+  @ApiResponse({ status: 200, description: 'Password changed successfully' })
+  @ApiResponse({
+    status: 400,
+    description: 'Invalid password input or confirmation mismatch',
+  })
+  @ApiResponse({
+    status: 401,
+    description: 'Unauthorized or current password is incorrect',
+  })
+  async changePassword(
+    @CurrentUser('id') userId: number,
+    @Body() dto: ChangePasswordDto,
+  ) {
+    return this.authService.changePassword(userId, dto);
   }
 
   @Post('logout')

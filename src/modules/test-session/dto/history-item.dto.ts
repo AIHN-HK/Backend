@@ -8,6 +8,7 @@ export class AnalyzeDataDto {
 
 export class HistoryItemDto {
   attemptId!: number;
+  attemptNumber?: number;
   finishAt!: string;
   analyzeType!: AnalyzeType;
   primaryAnalyze!: AnalyzeDataDto | null;

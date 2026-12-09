@@ -69,6 +69,27 @@ export class AuthRepository {
     });
   }
 
+  async changePassword(
+    id: number,
+    password: string,
+    nextRefresh?: { token: string; expiresAt: Date },
+  ) {
+    return this.prisma.$transaction(async (tx) => {
+      await tx.user.update({ where: { id }, data: { password } });
+      await tx.refreshToken.deleteMany({ where: { userId: id } });
+      if (nextRefresh) {
+        await tx.refreshToken.create({
+          data: {
+            token: refreshDigest(nextRefresh.token),
+            expiresAt: nextRefresh.expiresAt,
+            userId: id,
+          },
+        });
+      }
+      return { id };
+    });
+  }
+
   rotateRefreshToken(
     userId: number,
     oldToken: string,

@@ -233,6 +233,29 @@ export class CareerRepository {
       include: { result: true, snapshots: true },
     });
   }
+  async attemptNumber(userId: number, attemptId: number) {
+    const attempt = await this.db.attempt.findFirst({
+      where: {
+        userId,
+        id: attemptId,
+        finishAt: { not: null },
+        result: { isNot: null },
+      },
+      select: { id: true, finishAt: true },
+    });
+    if (!attempt?.finishAt) return null;
+    return this.db.attempt.count({
+      where: {
+        userId,
+        finishAt: { not: null },
+        result: { isNot: null },
+        OR: [
+          { finishAt: { lt: attempt.finishAt } },
+          { finishAt: attempt.finishAt, id: { lte: attempt.id } },
+        ],
+      },
+    });
+  }
   createRun(data: Prisma.RecommendationRunUncheckedCreateInput) {
     return this.db.recommendationRun.create({ data });
   }

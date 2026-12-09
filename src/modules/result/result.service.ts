@@ -70,8 +70,18 @@ export class ResultService {
       acc[cur.type] = cur.score;
       return acc;
     }, {} as RiasecScore);
+    const attemptNumber =
+      result.attempt.finishAt &&
+      typeof this.resultRepository.countCompletedUpTo === 'function'
+        ? await this.resultRepository.countCompletedUpTo(
+            userId,
+            result.attempt.finishAt,
+            attemptId,
+          )
+        : undefined;
     return {
       attemptId,
+      ...(attemptNumber ? { attemptNumber } : {}),
       ranked,
       scores,
       top3,

@@ -10,11 +10,6 @@ export function mapQuestionToResponse(question: Question): QuestionResponse {
   };
 }
 
-export function mapQuestionsToResponse(
-  questions: Question[],
-): QuestionResponse[] {
-  return questions.map(mapQuestionToResponse);
-}
 export function mapGroupedQuestionsToResponse(
   grouped: Record<string, Record<string, Question[]>>,
 ): GroupedQuestionResponse {

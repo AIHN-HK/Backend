@@ -6,9 +6,11 @@ export function mapAttemptToHistoryItem(
   attempt: AttemptWithResultDto,
   meta: AnalyzeMeta,
   analyzeData: AnalyzeDataDto | null,
+  attemptNumber?: number,
 ): HistoryItemDto {
   return {
     attemptId: attempt.id,
+    ...(attemptNumber ? { attemptNumber } : {}),
     finishAt: attempt.finishAt.toISOString(),
     analyzeType: meta.type,
     primaryAnalyze: analyzeData,

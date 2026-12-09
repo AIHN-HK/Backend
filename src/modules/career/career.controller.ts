@@ -1,9 +1,12 @@
 import { localizeCareer } from './career-localization';
 import {
+  BadRequestException,
   Body,
   Controller,
+  Delete,
   Get,
   Param,
+  ParseIntPipe,
   Patch,
   Post,
   Put,
@@ -144,6 +147,15 @@ export class CareerProgressController {
     @Body() body: GoalRevisionInput,
   ) {
     return this.progress.regenerate(owner, id, body.revision);
+  }
+  @Delete('goals/:id') remove(
+    @CurrentUser('id') owner: number,
+    @Param('id') id: string,
+    @Query('revision', ParseIntPipe) revision: number,
+  ) {
+    if (!Number.isSafeInteger(revision) || revision < 1)
+      throw new BadRequestException('Invalid revision');
+    return this.progress.remove(owner, id, revision);
   }
   @Get('analytics') analytics(@CurrentUser('id') owner: number) {
     return this.progress.analytics(owner);

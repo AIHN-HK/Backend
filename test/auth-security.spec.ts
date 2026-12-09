@@ -18,10 +18,14 @@ describe('auth secrets and revocation', () => {
   };
   let service: AuthService;
   let revoked = false;
+  let changedPasswordHash: string | null = null;
+  let rotatedRefreshToken: string | null = null;
   let cacheDeleted: string[];
   const sendOtp = jest.fn(async () => {});
   beforeEach(() => {
     revoked = false;
+    changedPasswordHash = null;
+    rotatedRefreshToken = null;
     cacheDeleted = [];
     sendOtp.mockClear();
     service = new (AuthService as any)(
@@ -33,16 +37,33 @@ describe('auth secrets and revocation', () => {
           revoked = true;
           return { id: 1, email: user.email };
         },
+        changePassword: async (
+          _id: number,
+          password: string,
+          nextRefresh?: { token: string; expiresAt: Date },
+        ) => {
+          revoked = true;
+          changedPasswordHash = password;
+          rotatedRefreshToken = nextRefresh?.token ?? null;
+          return { id: 1 };
+        },
       },
       {
         findByEmail: async (email: string) =>
           email === user.email ? user : null,
+        findById: async (id: number) => (id === user.id ? user : null),
         updatePassword: async () => ({ ...user }),
       },
       {},
       { get: () => '7d' },
-      { hash: async () => 'hash' },
-      {},
+      {
+        hash: async (value: string) => `hashed:${value}`,
+        compare: async (plain: string) => plain === 'old-password',
+      },
+      {
+        signAccessToken: async () => 'new-access-token',
+        signRefreshToken: async () => 'new-refresh-token',
+      },
       {
         deleteExistingOtps: async () => {},
         sendOtpCode: async (
@@ -94,6 +115,50 @@ describe('auth secrets and revocation', () => {
     await service.logout(1);
     expect(revoked).toBe(true);
     expect(cacheDeleted).toContain('user-context-1');
+  });
+  it('changePassword verifies current password, updates hash, rotates tokens and clears cache', async () => {
+    await expect(
+      service.changePassword(1, {
+        currentPassword: 'old-password',
+        newPassword: 'new-password-1',
+        confirmPassword: 'different-password',
+      }),
+    ).rejects.toMatchObject({ status: 400 });
+
+    await expect(
+      service.changePassword(1, {
+        currentPassword: 'old-password',
+        newPassword: 'old-password',
+        confirmPassword: 'old-password',
+      }),
+    ).rejects.toMatchObject({ status: 400 });
+
+    await expect(
+      service.changePassword(1, {
+        currentPassword: 'wrong-password',
+        newPassword: 'new-password-1',
+        confirmPassword: 'new-password-1',
+      }),
+    ).rejects.toMatchObject({
+      status: 401,
+      message: expect.stringContaining('Mật khẩu'),
+    });
+
+    const result = await service.changePassword(1, {
+      currentPassword: 'old-password',
+      newPassword: 'new-password-1',
+      confirmPassword: 'new-password-1',
+    });
+    expect(result).toEqual({
+      changed: true,
+      accessToken: 'new-access-token',
+      refreshToken: 'new-refresh-token',
+    });
+    expect(changedPasswordHash).toBe('hashed:new-password-1');
+    expect(rotatedRefreshToken).toBe('new-refresh-token');
+    expect(revoked).toBe(true);
+    expect(cacheDeleted).toContain('user-context-1');
+    expect(JSON.stringify(result)).not.toContain('hashed:');
   });
   it('issues distinct refresh JWTs within one second', async () => {
     const tokens = new TokenService(new JwtService(), {

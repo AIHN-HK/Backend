@@ -146,6 +146,21 @@ export class CareerProgressRepository {
       });
     });
   }
+  async remove(userId: number, goalId: string, revision: number) {
+    return this.db.$transaction(async (tx) => {
+      const goal = await tx.careerGoal.findFirst({
+        where: { id: goalId, userId },
+        select: { id: true },
+      });
+      if (!goal) throw new NotFoundException('Goal not found');
+      const deleted = await tx.careerGoal.deleteMany({
+        where: { id: goalId, userId, revision },
+      });
+      if (deleted.count !== 1)
+        throw new ConflictException('Goal changed; reload before deleting');
+      return { id: goalId, deleted: true as const };
+    });
+  }
   async timeline(userId: number) {
     return this.db.attempt.findMany({
       where: { userId, finishAt: { not: null }, result: { isNot: null } },
