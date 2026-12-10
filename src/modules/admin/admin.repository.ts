@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../core/database/prisma.service';
 import { recordAdminAudit } from '../audit';
 import { AdminPageInput, AdminPriorityInput } from './admin.contracts';
+import type { AdminAttemptsQueryDto } from './admin.dto';
 const studentSelect = {
   id: true,
   fullname: true,
@@ -23,6 +24,22 @@ const resultSelect = {
   scoreE: true,
   scoreC: true,
 } satisfies Prisma.ResultSelect;
+const attemptSelect = {
+  id: true,
+  createdAt: true,
+  finishAt: true,
+  totalQuestions: true,
+  user: { select: { id: true, fullname: true, email: true } },
+  result: { select: resultSelect },
+  _count: { select: { answers: true } },
+} satisfies Prisma.AttemptSelect;
+
+function attemptView({
+  createdAt,
+  ...row
+}: Prisma.AttemptGetPayload<{ select: typeof attemptSelect }>) {
+  return { ...row, startedAt: createdAt };
+}
 
 @Injectable()
 export class AdminRepository {
@@ -123,6 +140,64 @@ export class AdminRepository {
       ]),
     );
     return { items, total, page, limit };
+  }
+  async attempts({
+    q,
+    page,
+    limit,
+    status,
+    topCode,
+    hideDemo,
+  }: AdminAttemptsQueryDto) {
+    const where: Prisma.AttemptWhereInput = {
+      ...(status === 'completed' && { finishAt: { not: null } }),
+      ...(status === 'in_progress' && { finishAt: null }),
+      ...(topCode && { result: { is: { topCode: { startsWith: topCode } } } }),
+      ...(q && {
+        user: {
+          is: {
+            OR: [
+              { fullname: { contains: q, mode: 'insensitive' } },
+              { email: { contains: q, mode: 'insensitive' } },
+            ],
+          },
+        },
+      }),
+      ...(hideDemo && {
+        OR: [
+          { user: { is: null } },
+          {
+            user: {
+              is: {
+                NOT: { fullname: { contains: '[DEMO]', mode: 'insensitive' } },
+              },
+            },
+          },
+        ],
+      }),
+    };
+    const [rows, total] = await this.prisma.$transaction(
+      (tx) =>
+        Promise.all([
+          tx.attempt.findMany({
+            where,
+            select: attemptSelect,
+            skip: (page - 1) * limit,
+            take: limit,
+            orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+          }),
+          tx.attempt.count({ where }),
+        ]),
+      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
+    );
+    return { items: rows.map(attemptView), page, limit, total };
+  }
+  async findAttempt(id: number) {
+    const row = await this.prisma.attempt.findUnique({
+      where: { id },
+      select: attemptSelect,
+    });
+    return row ? attemptView(row) : null;
   }
   async questions() {
     const [items, activeAttempts] = await Promise.all([

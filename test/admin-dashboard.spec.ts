@@ -22,6 +22,7 @@ describe('admin dashboard contract', () => {
   let app: INestApplication;
   const jwt = new JwtService({ secret: 'admin-test' });
   let studentQuery: any;
+  let attemptQuery: any;
   let writes: any[];
   const user = {
     id: 1,
@@ -30,6 +31,23 @@ describe('admin dashboard contract', () => {
     role: 'USER',
     class: 11,
     createdAt: new Date('2026-01-01'),
+  };
+  const attemptRow = {
+    id: 7,
+    createdAt: new Date('2026-01-01T00:00:00Z'),
+    finishAt: new Date('2026-01-01T00:15:00Z'),
+    totalQuestions: 36,
+    result: {
+      topCode: 'RIA',
+      scoreR: 6,
+      scoreI: 5,
+      scoreA: 4,
+      scoreS: 3,
+      scoreE: 2,
+      scoreC: 1,
+    },
+    user: { id: 1, fullname: 'An', email: 'an@test.local' },
+    _count: { answers: 36 },
   };
   const prisma: any = {
     adminAuditLog: { create: async () => ({}) },
@@ -44,14 +62,12 @@ describe('admin dashboard contract', () => {
     question: { count: async () => 36, findMany: async () => [] },
     attempt: {
       count: async ({ where }: any) => (where.finishAt === null ? 0 : 1),
-      findMany: async () => [
-        {
-          id: 7,
-          finishAt: new Date(),
-          result: { topCode: 'RIA' },
-          user: { id: 1, fullname: 'An' },
-        },
-      ],
+      findMany: async (query: any) => {
+        attemptQuery = query;
+        return [attemptRow];
+      },
+      findUnique: async ({ where }: any) =>
+        where.id === 7 ? attemptRow : null,
     },
     chatSession: { count: async () => 3 },
     topCode: { findMany: async () => [] },
@@ -116,6 +132,8 @@ describe('admin dashboard contract', () => {
     '/admin/overview',
     '/admin/students',
     '/admin/students/1',
+    '/admin/attempts',
+    '/admin/attempts/7',
     '/admin/questions',
     '/admin/topcodes',
   ])('blocks guest and forged ADMIN role at %s', async (path) => {
@@ -141,6 +159,81 @@ describe('admin dashboard contract', () => {
       questions: 36,
     });
     expect(body.recentAttempts[0].id).toBe(7);
+  });
+  it('combines attempt filters and returns the safe paginated projection', async () => {
+    const { body } = await request(app.getHttpServer())
+      .get(
+        '/admin/attempts?q=%20An%20&status=completed&topCode=R&hideDemo=true&page=2&limit=10',
+      )
+      .auth(token(), { type: 'bearer' })
+      .expect(200);
+    expect(body).toMatchObject({
+      page: 2,
+      limit: 10,
+      total: 1,
+      items: [
+        {
+          id: 7,
+          startedAt: '2026-01-01T00:00:00.000Z',
+          _count: { answers: 36 },
+        },
+      ],
+    });
+    expect(body.items[0]).not.toHaveProperty('createdAt');
+    expect(attemptQuery).toMatchObject({
+      skip: 10,
+      take: 10,
+      where: {
+        finishAt: { not: null },
+        user: {
+          is: {
+            OR: [
+              { fullname: { contains: 'An', mode: 'insensitive' } },
+              { email: { contains: 'An', mode: 'insensitive' } },
+            ],
+          },
+        },
+        result: { is: { topCode: { startsWith: 'R' } } },
+        OR: [
+          { user: { is: null } },
+          {
+            user: {
+              is: {
+                NOT: { fullname: { contains: '[DEMO]', mode: 'insensitive' } },
+              },
+            },
+          },
+        ],
+      },
+      select: { user: { select: { id: true, fullname: true, email: true } } },
+    });
+    expect(attemptQuery.select.user.select).not.toHaveProperty('password');
+    await request(app.getHttpServer())
+      .get('/admin/attempts?status=in_progress&hideDemo=false')
+      .auth(token(), { type: 'bearer' })
+      .expect(200);
+    expect(attemptQuery.where).toEqual({ finishAt: null });
+  });
+  it.each(['status=done', 'topCode=RIA', 'hideDemo=1', 'page=1000001'])(
+    'rejects invalid attempt filter %s',
+    async (query) => {
+      await request(app.getHttpServer())
+        .get(`/admin/attempts?${query}`)
+        .auth(token(), { type: 'bearer' })
+        .expect(400);
+    },
+  );
+  it('returns all six raw scores for an attempt and 404 for missing records', async () => {
+    const { body } = await request(app.getHttpServer())
+      .get('/admin/attempts/7')
+      .auth(token(), { type: 'bearer' })
+      .expect(200);
+    expect(body.result).toEqual(attemptRow.result);
+    expect(body.user).toEqual(attemptRow.user);
+    await request(app.getHttpServer())
+      .get('/admin/attempts/99')
+      .auth(token(), { type: 'bearer' })
+      .expect(404);
   });
   it('paginates and limits searches to students with an explicit safe projection', async () => {
     const { body } = await request(app.getHttpServer())

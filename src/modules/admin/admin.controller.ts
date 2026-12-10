@@ -14,7 +14,11 @@ import { Roles } from '../../core/decorators/roles.decorator';
 import { CurrentUser } from '../../core/decorators/current-user.decorator';
 import { UserRole } from '../../core/types/user.type';
 import { AdminService } from './admin.service';
-import { AdminPageDto, AdminPrioritiesDto } from './admin.dto';
+import {
+  AdminAttemptsQueryDto,
+  AdminPageDto,
+  AdminPrioritiesDto,
+} from './admin.dto';
 
 @ApiTags('admin')
 @ApiBearerAuth('JWT-auth')
@@ -41,6 +45,12 @@ export class AdminController {
     @Query() query: AdminPageDto,
   ) {
     return this.admin.student(id, query);
+  }
+  @Get('attempts') attempts(@Query() query: AdminAttemptsQueryDto) {
+    return this.admin.attempts(query);
+  }
+  @Get('attempts/:id') attempt(@Param('id', ParseIntPipe) id: number) {
+    return this.admin.attempt(id);
   }
   @Get('questions') questions() {
     return this.admin.questions();

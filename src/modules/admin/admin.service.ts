@@ -5,7 +5,11 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { RedisService } from '../../core/redis/redis.service';
-import { AdminPageDto, AdminPrioritiesDto } from './admin.dto';
+import {
+  AdminAttemptsQueryDto,
+  AdminPageDto,
+  AdminPrioritiesDto,
+} from './admin.dto';
 import { AdminRepository } from './admin.repository';
 @Injectable()
 export class AdminService {
@@ -33,6 +37,18 @@ export class AdminService {
         limit: input.limit,
       }),
     };
+  }
+  attempts(input: AdminAttemptsQueryDto) {
+    return this.repository.attempts(input);
+  }
+  async attempt(id: number) {
+    const row =
+      id > 0 && id <= 2_147_483_647
+        ? await this.repository.findAttempt(id)
+        : null;
+    if (!row)
+      throw new NotFoundException('Không tìm thấy lần làm trắc nghiệm.');
+    return row;
   }
   async questions() {
     const { items, activeAttempts } = await this.repository.questions();

@@ -3,7 +3,9 @@ import {
   ArrayMaxSize,
   ArrayMinSize,
   IsArray,
+  IsBoolean,
   IsEnum,
+  IsIn,
   IsInt,
   IsOptional,
   IsString,
@@ -29,6 +31,29 @@ export class AdminPageDto {
   @MaxLength(100)
   @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
   q?: string;
+}
+const attemptStatuses = ['all', 'completed', 'in_progress'] as const;
+
+export class AdminAttemptsQueryDto extends AdminPageDto {
+  @Max(1_000_000)
+  override page = 1;
+
+  @IsOptional()
+  @IsIn(attemptStatuses)
+  status?: (typeof attemptStatuses)[number];
+
+  @IsOptional()
+  @IsEnum(RiasecType)
+  topCode?: RiasecType;
+
+  @IsOptional()
+  @Transform(({ value }) => {
+    if (value === 'true') return true;
+    if (value === 'false') return false;
+    return value;
+  })
+  @IsBoolean()
+  hideDemo?: boolean;
 }
 export class PriorityItemDto {
   @IsEnum(RiasecType) type: RiasecType;
