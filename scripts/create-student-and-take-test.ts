@@ -163,54 +163,26 @@ async function main() {
 
     console.log(`- Đã tải ${questions.length} câu hỏi từ cơ sở dữ liệu.`);
 
-    // 5. Chuẩn bị câu trả lời theo hồ sơ RIA (Kỹ sư / Công nghệ thực hành)
-    // R (Realistic): 5/6 (thích máy móc, kỹ thuật, thực hành)
-    // I (Investigative): 4/6 (thích tư duy logic, nghiên cứu, khoa học)
-    // A (Artistic): 3/6 (thích sáng tạo, thiết kế)
-    // E (Enterprising): 2/6
-    // C (Conventional): 2/6
-    // S (Social): 1/6
-    console.log('5. Giả lập câu trả lời trắc nghiệm chuẩn RIASEC (Profile định hướng RIA)...');
-
-    const targetCounts: Record<string, number> = {
-      R: 5,
-      I: 4,
-      A: 3,
-      E: 2,
-      C: 2,
-      S: 1,
+    // 5. Chuẩn bị câu trả lời theo hồ sơ RIA, thang 5 mốc:
+    // 0 Rất không thích, 1 Không thích, 2 Bình thường, 3 Thích, 4 Rất thích, null Không rõ.
+    console.log('5. Giả lập câu trả lời 5 mốc (Profile định hướng RIA)...');
+    const levels: Record<string, (number | null)[]> = {
+      R: [4, 4, 4, 3, 4, 3],
+      I: [3, 4, 3, 3, null, 3],
+      A: [3, 2, 3, 2, 3, 2],
+      E: [1, 2, 1, 2, 1, 2],
+      C: [2, 1, 2, 1, 2, null],
+      S: [0, 1, 0, 1, 0, 1],
     };
-
-    const currentCounts: Record<string, number> = {
-      R: 0,
-      I: 0,
-      A: 0,
-      E: 0,
-      C: 0,
-      S: 0,
-    };
-
+    const seen: Record<string, number> = {};
     const answers = questions.map((q) => {
-      const type = q.type;
-      let check = false;
-      if (currentCounts[type] < targetCounts[type]) {
-        check = true;
-        currentCounts[type]++;
-      }
-      return {
-        questionId: q.id,
-        check,
-      };
+      const index = (seen[q.type] = (seen[q.type] ?? 0) + 1) - 1;
+      return { questionId: q.id, value: levels[q.type]?.[index] ?? 2 };
     });
 
-    console.log('   Số câu trả lời "Có" (check = true) theo nhóm:');
-    for (const [code, count] of Object.entries(currentCounts)) {
-      console.log(`   - Nhóm [${code}]: ${count}/18 câu`);
-    }
-
-    // 6. Nộp bài kiểm tra (POST /answer/submit-v2)
-    console.log('\n6. Nộp bài làm trắc nghiệm qua API (POST /answer/submit-v2)...');
-    const submitRes = await fetch(`${API_BASE}/answer/submit-v2`, {
+    // 6. Nộp bài kiểm tra (POST /answer/submit)
+    console.log('\n6. Nộp bài làm trắc nghiệm qua API (POST /answer/submit)...');
+    const submitRes = await fetch(`${API_BASE}/answer/submit`, {
       method: 'POST',
       headers: authHeaders,
       body: JSON.stringify({
@@ -225,7 +197,7 @@ async function main() {
     }
 
     const submitData = (await submitRes.json()) as any;
-    console.log('✅ Nộp bài thành công!');
+    console.log('✅ Nộp bài thành công! (điểm mỗi nhóm là %, thang 0–100)');
     console.log('   Kết quả trả về từ API nộp bài:', JSON.stringify(submitData.data, null, 2));
 
     // 7. Lấy chi tiết xếp hạng kết quả (GET /result/:attemptId)

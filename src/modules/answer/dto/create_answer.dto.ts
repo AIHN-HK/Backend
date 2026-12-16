@@ -3,33 +3,28 @@ import {
   ArrayNotEmpty,
   ArrayMaxSize,
   IsArray,
-  IsBoolean,
-  IsDefined,
   IsInt,
   IsNotEmpty,
   Max,
   Min,
   Validate,
+  ValidateIf,
   ValidateNested,
 } from 'class-validator';
 import { UniqueQuestionInAnswer } from '../validators/unique-question.validator';
-// import { UniqueQuestionInAnswer } from 'src/core/decorators/UniqueQuestionInAnswer';
+import type { LikertValue } from '../../assessment';
 
 export class AnswerDto {
   @IsNotEmpty()
   @IsInt()
-  @Type(() => Number)
+  @Min(1)
   questionId: number;
-  // @IsDefined()
-  // @IsBoolean()
-  // @Type(() => Boolean)
-  // check: boolean;
-  @IsNotEmpty()
+  /** 0 Rất không thích, 1 Không thích, 2 Bình thường, 3 Thích, 4 Rất thích; null = Không rõ. */
+  @ValidateIf((_, value) => value !== null)
   @IsInt()
-  @Type(() => Number)
   @Min(0)
-  @Max(1)
-  answerValue: number;
+  @Max(4)
+  value: LikertValue;
 }
 export class SubmitAnswerDto {
   @IsNotEmpty()
@@ -44,28 +39,4 @@ export class SubmitAnswerDto {
   @Validate(UniqueQuestionInAnswer)
   @Type(() => AnswerDto)
   answers: AnswerDto[];
-}
-export class AnswerDtoV2 {
-  @IsNotEmpty()
-  @IsInt()
-  @Type(() => Number)
-  @Min(1)
-  questionId: number;
-  @IsDefined()
-  @IsBoolean()
-  check: boolean;
-}
-export class SubmitAnswerDtoV2 {
-  @IsNotEmpty()
-  @IsInt()
-  @Min(1)
-  attemptId: number;
-  @IsArray()
-  @ArrayMaxSize(1000)
-  @ArrayNotEmpty()
-  @IsNotEmpty()
-  @ValidateNested({ each: true })
-  @Validate(UniqueQuestionInAnswer)
-  @Type(() => AnswerDtoV2)
-  answers: AnswerDtoV2[];
 }

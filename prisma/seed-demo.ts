@@ -1,7 +1,11 @@
 import { Prisma, PrismaClient } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
 import { RIASEC_KEYS, ScoreCalculatorService } from '../src/modules/assessment';
-import type { RiasecCode, RiasecScore } from '../src/modules/assessment';
+import type {
+  LikertValue,
+  RiasecCode,
+  RiasecScore,
+} from '../src/modules/assessment';
 import { careerInclude } from '../src/modules/career/career.repository';
 import {
   profileData,
@@ -118,12 +122,10 @@ export async function seedDemoData(
         throw new Error('Valid Holland tie priorities are required.');
       const calculator = new ScoreCalculatorService();
       const attempts = [];
-      const patterns: RiasecScore[] = [
-        { R: 1, I: 4, A: 2, S: 3, E: 1, C: 2 },
-        { R: 2, I: 5, A: 3, S: 4, E: 1, C: 2 },
-      ];
+      // One assessment per student; each group answered on the 0–4 scale.
+      const patterns: RiasecScore[] = [{ R: 1, I: 4, A: 2, S: 3, E: 0, C: 2 }];
       for (const [index, preferred] of patterns.entries()) {
-        const seedKey = `aihn-demo-assessment-v1-${index}`;
+        const seedKey = `aihn-demo-assessment-likert-${index}`;
         let attempt = await tx.attempt.findFirst({
           where: {
             userId: owner.id,
@@ -134,18 +136,15 @@ export async function seedDemoData(
           include: { result: true, snapshots: true },
         });
         if (!attempt) {
-          const seen: Record<string, number> = {};
           const snapshotQuestions = questions.map((q) => ({
             ...q,
-            answerValue:
-              (seen[q.type] = (seen[q.type] ?? 0) + 1) <= preferred[q.type]
-                ? 1
-                : 0,
+            answerValue: preferred[q.type as RiasecCode] as LikertValue,
           }));
-          const { score } = calculator.calculateScores(
-            snapshotQuestions
-              .filter((q) => q.answerValue === 1)
-              .map((q) => ({ type: q.type as RiasecCode })),
+          const { score, answered } = calculator.calculateScores(
+            snapshotQuestions.map((q) => ({
+              type: q.type as RiasecCode,
+              value: q.answerValue,
+            })),
           );
           const topCode = [...priorities]
             .sort(
@@ -182,7 +181,14 @@ export async function seedDemoData(
               result: { create: result },
               snapshots: {
                 create: {
-                  snapshot: { seedKey, result, questions: snapshotQuestions },
+                  snapshot: {
+                    seedKey,
+                    scale: 'likert5',
+                    maxScore: 100,
+                    result,
+                    answered,
+                    questions: snapshotQuestions,
+                  } as unknown as Prisma.InputJsonValue,
                 },
               },
             },
@@ -212,7 +218,7 @@ export async function seedDemoData(
           interests: { R: 1, I: 5, A: 3, S: 3, E: 2, C: 3 },
         },
       });
-      const attempt = attempts[1],
+      const attempt = attempts[0],
         r = attempt.result!;
       const scores = {
         R: r.scoreR,

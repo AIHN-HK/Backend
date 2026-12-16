@@ -96,9 +96,9 @@ describe('built AppModule HTTP contract with isolated DB/Redis', () => {
   });
   it('rejects malformed input before persistence', async () => {
     const response = await request(fixture.origin)
-      .post('/api/v1/answer/submit-v2')
+      .post('/api/v1/answer/submit')
       .auth(token, { type: 'bearer' })
-      .send({ attemptId: 1, answers: [{ questionId: 1, check: 'false' }] })
+      .send({ attemptId: 1, answers: [{ questionId: 1, value: 'false' }] })
       .timeout(5000)
       .expect(400);
     expect(response.body.message).toBe('Validation failed');

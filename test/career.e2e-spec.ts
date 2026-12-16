@@ -180,16 +180,16 @@ describe('career journey against migrated PostgreSQL, Redis, Bull and local AI p
       attemptId,
       answers: questions.map((q, i) => ({
         questionId: q.id,
-        check: q.type === 'I' || i % 5 === 0,
+        value: q.type === 'I' ? 4 : i % 5 === 0 ? 3 : 1,
       })),
     };
     await request(fixture.origin)
-      .post('/api/v1/answer/submit-v2')
+      .post('/api/v1/answer/submit')
       .auth(otherAccess, { type: 'bearer' })
       .send(body)
       .expect(403);
     await request(fixture.origin)
-      .post('/api/v1/answer/submit-v2')
+      .post('/api/v1/answer/submit')
       .auth(access, { type: 'bearer' })
       .send(body)
       .expect(201);

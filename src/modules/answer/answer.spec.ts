@@ -2,10 +2,10 @@ import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import { AnswerService } from './answer.service';
 import { AnswerRepository } from './answer.repository';
-import { SubmitAnswerDtoV2 } from './dto/create_answer.dto';
+import { SubmitAnswerDto } from './dto/create_answer.dto';
 import { ScoreCalculatorService } from '../assessment/domain/score-calculator.service';
 
-describe('binary submission contract', () => {
+describe('five-point submission contract', () => {
   const priorities = ['R', 'I', 'A', 'S', 'E', 'C'].map((type, index) => ({
     type,
     priority: index + 1,
@@ -18,21 +18,12 @@ describe('binary submission contract', () => {
         findByIdAndUser: async () =>
           owner
             ? {
-                totalQuestions: 2,
+                totalQuestions: 3,
                 finishAt: null,
                 questionSet: [
-                  {
-                    id: 1,
-                    type: 'R',
-                    content: 'R fixture',
-                    dimension: 'PERSONA',
-                  },
-                  {
-                    id: 2,
-                    type: 'I',
-                    content: 'I fixture',
-                    dimension: 'INTEREST',
-                  },
+                  { id: 1, type: 'R', content: 'R1', dimension: 'PERSONA' },
+                  { id: 2, type: 'R', content: 'R2', dimension: 'ABILITY' },
+                  { id: 3, type: 'I', content: 'I1', dimension: 'INTEREST' },
                 ],
               }
             : null,
@@ -43,78 +34,73 @@ describe('binary submission contract', () => {
     );
     return { service, write };
   }
-  it('scores only selected answers and includes the matching durable snapshot', async () => {
+  it('scores 0–4 answers as percentages and snapshots the raw values', async () => {
     const { service, write } = setup();
-    const result = await service.createAnswerV2(
+    const result = await service.submitAnswers(
       {
         attemptId: 1,
         answers: [
-          { questionId: 1, check: true },
-          { questionId: 2, check: false },
+          { questionId: 1, value: 4 },
+          { questionId: 2, value: null },
+          { questionId: 3, value: 1 },
         ],
       },
       9,
     );
-    expect(result.score).toEqual({ R: 1, I: 0, A: 0, S: 0, E: 0, C: 0 });
-    expect(
-      write.mock.calls[0][0].snapshot.questions.map(
-        (question) => question.answerValue,
-      ),
-    ).toEqual([1, 0]);
-    expect(write.mock.calls[0][0].userId).toBe(9);
+    expect(result.score).toEqual({ R: 100, I: 25, A: 0, S: 0, E: 0, C: 0 });
+    expect(result.maxScore).toBe(100);
+    expect(result.topCode).toBe('RIA');
+    const saved = write.mock.calls[0][0];
+    expect(saved.answers.map((a) => a.answerValue)).toEqual([4, null, 1]);
+    expect(saved.snapshot.scale).toBe('likert5');
+    expect(saved.snapshot.answered).toMatchObject({ R: 1, I: 1 });
+    expect(saved.userId).toBe(9);
   });
-  it('routes legacy 0/1 through the same binary implementation', async () => {
-    const { service } = setup();
-    const result = await service.createAnswer(
-      {
-        attemptId: 1,
-        answers: [
-          { questionId: 1, answerValue: 1 },
-          { questionId: 2, answerValue: 0 },
-        ],
-      },
-      9,
-    );
-    expect(result.score.I).toBe(0);
+  it('rejects a submission where every answer is "Không rõ"', async () => {
+    const { service, write } = setup();
     await expect(
-      service.createAnswer(
-        { attemptId: 1, answers: [{ questionId: 1, answerValue: 5 }] },
+      service.submitAnswers(
+        {
+          attemptId: 1,
+          answers: [1, 2, 3].map((questionId) => ({ questionId, value: null })),
+        },
         9,
       ),
     ).rejects.toMatchObject({ status: 400 });
+    expect(write).not.toHaveBeenCalled();
   });
   it('denies ownership before any write', async () => {
     const { service, write } = setup(false);
     await expect(
-      service.createAnswerV2(
-        { attemptId: 1, answers: [{ questionId: 1, check: true }] },
+      service.submitAnswers(
+        { attemptId: 1, answers: [{ questionId: 1, value: 3 }] },
         8,
       ),
     ).rejects.toMatchObject({ status: 403 });
     expect(write).not.toHaveBeenCalled();
   });
-  it.each(['false', 'true', 0, 1, null])(
-    'rejects nonboolean check %p instead of coercing it',
-    async (check) => {
-      const dto = plainToInstance(SubmitAnswerDtoV2, {
+  it.each([5, -1, 2.5, '3', true, undefined])(
+    'rejects value %p in the request body',
+    async (value) => {
+      const dto = plainToInstance(SubmitAnswerDto, {
         attemptId: 1,
-        answers: [{ questionId: 1, check }],
+        answers: [{ questionId: 1, value }],
       });
       expect((await validate(dto)).length).toBeGreaterThan(0);
     },
   );
-  it('accepts an actual false without changing its value', async () => {
-    const dto = plainToInstance(SubmitAnswerDtoV2, {
+  it.each([0, 4, null])('accepts value %p unchanged', async (value) => {
+    const dto = plainToInstance(SubmitAnswerDto, {
       attemptId: 1,
-      answers: [{ questionId: 1, check: false }],
+      answers: [{ questionId: 1, value }],
     });
     expect(await validate(dto)).toEqual([]);
-    expect(dto.answers[0].check).toBe(false);
+    expect(dto.answers[0].value).toBe(value);
   });
 });
 
 describe('atomic submission persistence', () => {
-  function database(failSnapshot = false) {
+  function database(failSnapshot = false, otherCompleted = 0) {
     let state = {
       completed: false,
       answers: [],
@@ -128,6 +114,7 @@ describe('atomic submission persistence', () => {
           const next = structuredClone(state);
           const tx = {
             attempt: {
+              count: async () => otherCompleted,
               updateMany: async () => {
                 if (next.completed) return { count: 0 };
                 next.completed = true;
@@ -180,6 +167,15 @@ describe('atomic submission persistence', () => {
     expect(fixture.state().answers).toHaveLength(1);
     expect(fixture.state().results).toHaveLength(1);
     expect(fixture.state().snapshots).toHaveLength(1);
+  });
+  it('refuses a second completed assessment for the same student', async () => {
+    const fixture = database(false, 1);
+    await expect(
+      fixture.repository.submitAnswerTransaction(input),
+    ).rejects.toMatchObject({
+      response: { code: 'ASSESSMENT_ALREADY_COMPLETED' },
+    });
+    expect(fixture.state().completed).toBe(false);
   });
   it('rolls back answers, result and completion if snapshot fails', async () => {
     const fixture = database(true);
