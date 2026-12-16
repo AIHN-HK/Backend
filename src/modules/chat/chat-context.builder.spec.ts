@@ -1,56 +1,39 @@
-import { ChatRepository } from './chat.repository';
 import { ChatContextBuilder } from './chat-context.builder';
 
-describe('bounded pending AI context', () => {
-  it.each([201, 100001])(
-    'rejects pending history exceeding limit %i without silently truncating',
-    async (limit) => {
-      const rows =
-        limit === 201
-          ? Array.from({ length: limit }, (_, id) => ({
-              id,
-              role: 'user' as const,
-              content: 'message',
-            }))
-          : [{ id: 1, role: 'user' as const, content: 'x'.repeat(limit) }];
-      const builder = new ChatContextBuilder(
-        {
-          pendingHistory: async () => rows,
-        },
-        {} as never,
-      );
-      await expect(builder.pendingHistory(9)).rejects.toThrow(
-        'Pending chat history exceeded its limit',
-      );
-    },
-  );
-  it('keeps boundary-sized pending history and its IDs', async () => {
-    const rows = Array.from({ length: 200 }, (_, id) => ({
-      id,
-      role: 'user' as const,
-      content: 'x'.repeat(500),
-    }));
-    const builder = new ChatContextBuilder(
-      {
-        pendingHistory: async () => rows,
+describe("AI context: the student's Holland result only", () => {
+  const ranking = {
+    attemptId: 5,
+    ranked: [{ type: 'S', score: 80, rank: 1 }],
+    scores: { R: 10, I: 20, A: 70, S: 80, E: 60, C: 30 },
+    top3: ['S', 'A', 'E'],
+    top_code: 'SAE',
+  };
+  function setup(attempt: { id: number } | null = { id: 5 }) {
+    const results = { getResultRanking: jest.fn(async () => ranking) };
+    const attempts = { latestCompleted: jest.fn(async () => attempt) };
+    return {
+      builder: new ChatContextBuilder(attempts as any, results as any),
+      results,
+      attempts,
+    };
+  }
+  it('sends the completed assessment on the 0–100 scale and an empty profile', async () => {
+    const { builder, results } = setup();
+    await expect(builder.build(9)).resolves.toEqual({
+      profile_json: {},
+      test_json: {
+        ranked: ranking.ranked,
+        scores: ranking.scores,
+        top3: ranking.top3,
+        top_code: 'SAE',
+        max_score: 100,
       },
-      {} as never,
-    );
-    expect(await builder.pendingHistory(9)).toEqual(rows);
+    });
+    expect(results.getResultRanking).toHaveBeenCalledWith(5, 9);
   });
-});
-
-it('sends checkpointed exchanges as conversation memory in stable order', async () => {
-  const findMany = jest
-    .fn()
-    .mockResolvedValue([
-      { id: 1, role: 'assistant', content: 'previous answer' },
-    ]);
-  const repository = new ChatRepository({ chatMessage: { findMany } } as never);
-  expect(await repository.pendingHistory(9)).toHaveLength(1);
-  expect(findMany.mock.calls[0][0].where).toEqual({ sessionId: 9 });
-  expect(findMany.mock.calls[0][0].orderBy).toEqual([
-    { createdAt: 'asc' },
-    { id: 'asc' },
-  ]);
+  it('refuses a turn before the assessment is complete', async () => {
+    const { builder, results } = setup(null);
+    await expect(builder.build(9)).rejects.toMatchObject({ status: 403 });
+    expect(results.getResultRanking).not.toHaveBeenCalled();
+  });
 });

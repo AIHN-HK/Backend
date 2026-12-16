@@ -18,6 +18,7 @@ import {
 } from '@nestjs/common';
 import { ChatTurnService } from './chat-turn.service';
 import { ChatRepository } from './chat.repository';
+import { AttemptRepository } from '../attempt';
 import { JwtService } from '@nestjs/jwt';
 import { InjectQueue } from '@nestjs/bull';
 import { Queue } from 'bull';
@@ -63,6 +64,7 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
     private jwtService: JwtService,
     @InjectQueue('ai-chat-queue') private aiChatQueue: Queue,
     private readonly turns: ChatTurnService,
+    private readonly attempts: AttemptRepository,
   ) {}
   private generatingMap = new Map<number, string>();
   async handleConnection(client: Socket) {
@@ -81,20 +83,24 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
       client.data.user = payload;
       const userId = payload.userId;
 
-      const attempt = await this.repository.latestCompletedAttempt(userId);
+      const attempt = await this.attempts.latestCompleted(userId);
 
       if (!attempt) {
         this.logger.warn(
           `Connection rejected: No attempt found for user ${userId}`,
         );
+        client.emit('error', {
+          code: 'ASSESSMENT_REQUIRED',
+          message: 'Làm trắc nghiệm Holland trước khi trò chuyện.',
+        });
         client.disconnect();
         return;
       }
 
-      const session = await this.chatService.createSession(
-        client.id,
+      // One chat per student: every connection reopens the same session.
+      const session = await this.chatService.openStudentSession(
         userId,
-        attempt.id,
+        client.id,
       );
 
       client.data.sessionId = session.id;
@@ -111,55 +117,6 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
       client.disconnect();
     }
   }
-
-  // ============================================================
-  // [DISABLED] Flow mới: tách create_session ra khỏi handleConnection
-  // Bật lên khi FE sẵn sàng dùng event 'create_session' + 'session_ready'
-  // ============================================================
-  // @SubscribeMessage('create_session')
-  // async handleCreateSession(
-  //   @MessageBody() data: { sessionId?: number },
-  //   @ConnectedSocket() client: Socket,
-  // ) {
-  //   const userId = client.data.userId;
-  //   const attemptId = client.data.attemptId;
-  //
-  //   if (data?.sessionId) {
-  //     const existing = await this.prisma.chatSession.findUnique({
-  //       where: { id: data.sessionId },
-  //     });
-  //     if (existing && existing.userId === userId) {
-  //       await this.prisma.chatSession.update({
-  //         where: { id: existing.id },
-  //         data: { socketId: client.id, status: 'ACTIVE' },
-  //       });
-  //       client.data.sessionId = existing.id;
-  //       client.join(`session-${existing.id}`);
-  //       client.emit('session_ready', {
-  //         sessionId: existing.id,
-  //         userID: existing.userId,
-  //         attemptId: existing.attemptId,
-  //         title: existing.title,
-  //       });
-  //       return;
-  //     }
-  //   }
-  //
-  //   const session = await this.chatService.createSession(
-  //     client.id,
-  //     userId,
-  //     attemptId,
-  //   );
-  //   client.data.sessionId = session.id;
-  //   client.join(`session-${session.id}`);
-  //   client.emit('session_ready', {
-  //     sessionId: session.id,
-  //     userID: session.userId,
-  //     attemptId: session.attemptId,
-  //     title: session.title,
-  //   });
-  // }
-  // ============================================================
 
   async handleDisconnect(client: Socket) {
     const sessionId = client.data.sessionId;
@@ -216,52 +173,6 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
     } catch {
       socket.emit('error', { message: 'Authentication renewal rejected' });
     }
-  }
-
-  @SubscribeMessage('send_message')
-  async handleMessage(
-    @MessageBody() payload: unknown,
-    @ConnectedSocket() socket: Socket,
-  ) {
-    if (!hasSessionId(payload)) {
-      socket.emit('error', {
-        message: 'Session access denied or authentication expired',
-      });
-      return;
-    }
-    if (!(await this.authorizeSession(socket, payload.sessionId))) return;
-    if (!isChatMessage(payload)) {
-      socket.emit('error', {
-        code: 'INVALID_CHAT_MESSAGE',
-        message: 'Message must contain 1–8000 characters.',
-      });
-      return;
-    }
-    if (payload.sessionId && socket.data.sessionId !== payload.sessionId) {
-      if (socket.data.sessionId)
-        socket.leave(`session-${socket.data.sessionId}`);
-      socket.join(`session-${payload.sessionId}`);
-      socket.data.sessionId = payload.sessionId;
-    }
-
-    if (
-      this.turns?.takeDailyQuota &&
-      !(await this.turns.takeDailyQuota(socket.data.user.userId))
-    ) {
-      socket.emit('error', {
-        code: 'CHAT_QUOTA_EXCEEDED',
-        message: 'Bạn đã dùng hết 30 lượt hỏi trong 24 giờ. Hãy thử lại sau.',
-      });
-      return;
-    }
-
-    const message = await this.chatService.saveUserMessage(payload);
-
-    this.server.to(`session-${message.sessionId}`).emit('new_message', {
-      sessionId: message.sessionId,
-      content: message.content,
-      createdAt: message.createdAt,
-    });
   }
 
   @SubscribeMessage('ask')

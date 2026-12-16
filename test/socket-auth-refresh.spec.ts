@@ -12,6 +12,7 @@ describe('socket access-token renewal', () => {
       jwt,
       {} as any,
       {} as any,
+      {} as any,
     );
     const socket: any = {
       handshake: { auth: { token: old } },

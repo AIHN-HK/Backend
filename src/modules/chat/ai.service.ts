@@ -103,10 +103,10 @@ export class AiService implements OnModuleDestroy {
           socket.send(
             JSON.stringify({
               sessionId: data.sessionId,
+              user_id: data.userId,
               message: data.message,
               profile_json: data.profile_json,
               test_json: data.test_json,
-              history: data.history,
             }),
             (error) => {
               if (error)

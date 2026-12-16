@@ -11,6 +11,7 @@ import { ChatService } from '../src/modules/chat/chat.service';
 import { ChatRepository } from '../src/modules/chat/chat.repository';
 import { PrismaService } from '../src/core/database/prisma.service';
 import { ChatTurnService } from '../src/modules/chat/chat-turn.service';
+import { AttemptRepository } from '../src/modules/attempt';
 const updateSocketAuth = (socket: any, token: string) => {
   socket.auth = { token };
   socket.emit('refresh_auth', { token });
@@ -77,6 +78,7 @@ async function main() {
       new ChatRepository(prisma as any),
       { stopGeneration: () => {} } as any,
       {} as any,
+      {} as any,
     );
     const mod = await Test.createTestingModule({
       providers: [
@@ -90,6 +92,10 @@ async function main() {
         },
         { provide: ChatService, useValue: service },
         { provide: PrismaService, useValue: prisma },
+        {
+          provide: AttemptRepository,
+          useValue: new AttemptRepository(prisma as any),
+        },
         {
           provide: ChatRepository,
           useValue: new ChatRepository(prisma as any),

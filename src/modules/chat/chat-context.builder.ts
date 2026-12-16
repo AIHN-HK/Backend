@@ -1,41 +1,28 @@
-import { Inject, Injectable, Optional } from '@nestjs/common';
-import { ChatSession } from '@prisma/client';
-import { CareerProgressService } from '../career';
+import { ForbiddenException, Injectable } from '@nestjs/common';
+import { AttemptRepository } from '../attempt';
+import { SCORE_SCALE } from '../assessment';
 import { ResultService } from '../result';
-import { ChatRepository } from './chat.repository';
-import { ChatContext, ChatProfile } from './chat.contracts';
+import { ChatContext } from './chat.contracts';
 
+/** What AI-Service needs each turn: the student's (single) Holland result. */
 @Injectable()
 export class ChatContextBuilder {
   constructor(
-    @Inject(ChatRepository)
-    private readonly repository: Pick<ChatRepository, 'pendingHistory'>,
+    private readonly attempts: AttemptRepository,
     private readonly results: ResultService,
-    @Optional() private readonly careers?: CareerProgressService,
   ) {}
-  async build(
-    session: Pick<ChatSession, 'userId' | 'attemptId'>,
-  ): Promise<ChatContext> {
+  async build(userId: number): Promise<ChatContext> {
+    const attempt = await this.attempts.latestCompleted(userId);
+    if (!attempt)
+      throw new ForbiddenException({
+        code: 'ASSESSMENT_REQUIRED',
+        message: 'Làm trắc nghiệm Holland trước khi trò chuyện.',
+      });
     const { ranked, scores, top3, top_code } =
-      await this.results.getResultRanking(session.attemptId, session.userId);
-    const profile_json: ChatProfile = {};
-
-    if (this.careers)
-      profile_json.career_context = await this.careers.advisorContext(
-        session.userId,
-      );
-    return { profile_json, test_json: { ranked, scores, top3, top_code } };
-  }
-  async pendingHistory(sessionId: number) {
-    const history = await this.repository.pendingHistory(sessionId);
-    if (
-      history.length > 200 ||
-      history.reduce((size, message) => size + message.content.length, 0) >
-        100000
-    )
-      throw new Error(
-        'Pending chat history exceeded its limit; start a new session.',
-      );
-    return history;
+      await this.results.getResultRanking(attempt.id, userId);
+    return {
+      profile_json: {},
+      test_json: { ranked, scores, top3, top_code, max_score: SCORE_SCALE },
+    };
   }
 }

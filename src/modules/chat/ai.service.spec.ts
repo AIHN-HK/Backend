@@ -26,11 +26,11 @@ describe('AI stream lifecycle', () => {
     );
     const input: AiStreamInput = {
       sessionId: 1,
+      userId: 7,
       turnId: 'a',
       message: 'fixture',
       profile_json: {},
-      test_json: {},
-      history: [],
+      test_json: { top3: ['S', 'A', 'E'], max_score: 100 },
       onToken: jest.fn(),
     };
     return { service, sockets, factory, input };
@@ -44,12 +44,13 @@ describe('AI stream lifecycle', () => {
     const wire = JSON.parse(socket.send.mock.calls[0][0]);
     expect(wire).toEqual({
       sessionId: input.sessionId,
+      user_id: 7,
       message: input.message,
       profile_json: input.profile_json,
       test_json: input.test_json,
-      history: input.history,
     });
     expect(wire).not.toHaveProperty('turnId');
+    expect(wire).not.toHaveProperty('history');
     socket.emit('message', Buffer.from('{"type":"token","content":"Hello"}'));
     socket.emit('message', Buffer.from('{"type":"end"}'));
     socket.emit('message', Buffer.from('{"type":"token","content":"late"}'));
@@ -138,11 +139,11 @@ describe('AI stream lifecycle', () => {
     await expect(
       service.streamAsk({
         sessionId: 1,
+        userId: 7,
         turnId: 'a',
         message: '',
         profile_json: {},
         test_json: {},
-        history: [],
         onToken: () => {},
       }),
     ).rejects.toMatchObject({ code: 'AI_NOT_CONFIGURED' });

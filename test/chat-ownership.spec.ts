@@ -7,19 +7,21 @@ import { EventEmitter } from 'events';
 
 describe('chat ownership', () => {
   it('another user cannot read session messages', async () => {
+    const forStudent = jest.fn(async () => [{ content: 'private' }]);
     const s = new ChatService(
       new ChatRepository({
         chatSession: { findUnique: async () => ({ userId: 2 }) },
-        chatMessage: { findMany: async () => [{ content: 'private' }] },
       } as any),
       {} as any,
       {} as any,
+      { forStudent } as any,
     );
-    await expect((s.getMessage as any)(10, 1)).rejects.toMatchObject({
+    await expect(s.getLegacyMessages(10, 1)).rejects.toMatchObject({
       status: 403,
     });
+    expect(forStudent).not.toHaveBeenCalled();
   });
-  it.each(['handleMessage', 'handleAsk', 'handleStop'])(
+  it.each(['handleAsk', 'handleStop'])(
     '%s cannot join, write, queue, or stop another session',
     async (method) => {
       const s = new ChatService(
@@ -32,6 +34,7 @@ describe('chat ownership', () => {
           },
         } as any,
         {} as any,
+        {} as any,
       );
       const jwt = new JwtService({ secret: 'w02-socket-only' });
       const g = new ChatGateway(
@@ -43,6 +46,7 @@ describe('chat ownership', () => {
             throw new Error('queued without authorization');
           },
         } as any,
+        {} as any,
         {} as any,
       );
       const socket: any = {
