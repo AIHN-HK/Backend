@@ -41,7 +41,18 @@ export const configValidationSchema = Joi.object({
   AI_IDLE_TIMEOUT_MS: Joi.number().integer().min(100).default(30000),
   AI_MAX_DURATION_MS: Joi.number().integer().min(100).default(120000),
   CHAT_TURN_LEASE_MS: Joi.number().integer().min(3000).default(600000),
-  CHAT_RETENTION_DAYS: Joi.number().integer().min(1).default(180),
+  // AI-Service REST (journey, chat history); server-side only.
+  AI_HTTP_URL: Joi.string()
+    .empty('')
+    .uri({ scheme: ['http', 'https'] })
+    .optional(),
+  AI_HTTP_TIMEOUT_MS: Joi.number().integer().min(100).default(10000),
+  INTERNAL_API_KEY: Joi.string()
+    .empty('')
+    .when('AI_HTTP_URL', {
+      is: Joi.exist(),
+      then: Joi.when('NODE_ENV', { is: 'production', then: Joi.required() }),
+    }),
   MAIL_FROM: Joi.string().email().empty('').optional(),
   SENDGRID_API_KEY: Joi.string().empty('').optional(),
   CORS_ORIGINS: Joi.string().empty('').optional(),
