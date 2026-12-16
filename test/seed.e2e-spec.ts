@@ -77,10 +77,6 @@ describe('seed against a migrated isolated PostgreSQL database and real API', ()
       .get('/api/v1/careers?limit=1&page=1')
       .expect(200);
     expect(catalog.body.data.total).toBe(923);
-    const guest = await request(fixture.origin)
-      .get('/api/v1/guest-assessment/catalog')
-      .expect(200);
-    expect(guest.body.data.questions).toHaveLength(36);
   });
 
   it('skips initialized question and career data when repeating setup', async () => {
@@ -168,14 +164,14 @@ describe('seed against a migrated isolated PostgreSQL database and real API', ()
       expect(
         await fixture.prisma.question.count({ where: { retiredAt: null } }),
       ).toBe(36);
-      const catalog = await request(fixture.origin)
-        .get('/api/v1/guest-assessment/catalog')
-        .expect(200);
-      expect(catalog.body.data.questions).toHaveLength(36);
+      const active = await fixture.prisma.question.findMany({
+        where: { retiredAt: null },
+        select: { id: true, content: true },
+      });
+      expect(active).toHaveLength(36);
       expect(
-        catalog.body.data.questions.some(
-          (item: { id: number; content: string }) =>
-            item.id === question.id && item.content === editedContent,
+        active.some(
+          (item) => item.id === question.id && item.content === editedContent,
         ),
       ).toBe(true);
     } finally {

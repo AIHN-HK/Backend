@@ -314,7 +314,10 @@ describe('attempt creation uses the same serializable boundary as bank changes',
         findMany: async () =>
           types.map((type, i) => ({ type, priority: i + 1 })),
       },
-      attempt: { create: async ({ data }: any) => ({ id: 7, ...data }) },
+      attempt: {
+        findMany: async () => [],
+        create: async ({ data }: any) => ({ id: 7, ...data }),
+      },
     };
     const db: any = {
       ...tx,

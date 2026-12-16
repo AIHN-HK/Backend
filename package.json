@@ -44,7 +44,6 @@
     "career:evaluate": "ts-node scripts/evaluate-career-ranking.ts",
     "test:career:browser": "pnpm run build && ts-node -r tsconfig-paths/register test/career-browser-live-smoke.ts",
     "test:web:browser": "pnpm run build && ts-node -r tsconfig-paths/register test/web-browser-live-smoke.ts",
-    "test:guest:browser": "pnpm run build && ts-node -r tsconfig-paths/register test/guest-assessment-live-smoke.ts",
     "test:seed": "pnpm run build && jest --config ./test/jest-e2e.json --runInBand seed.e2e-spec.ts"
   },
   "prisma": {

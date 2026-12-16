@@ -10,6 +10,7 @@ import { AvatarService } from './avatar.service';
 import { UsersRepository } from './users.repository';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { mapUserToProfileDto } from './user.mapper';
+import { JourneyClient } from '../journey';
 
 @Injectable()
 export class UsersService {
@@ -17,6 +18,7 @@ export class UsersService {
     private readonly usersRepository: UsersRepository,
     @Optional() private readonly redisService?: RedisService,
     @Optional() private readonly avatarService?: AvatarService,
+    @Optional() private readonly journey?: JourneyClient,
   ) {}
 
   async findById(id: number) {
@@ -64,6 +66,8 @@ export class UsersService {
     if (!valid) {
       throw new UnauthorizedException('Mật khẩu xác nhận không đúng.');
     }
+    // Journey and chat history live at AI-Service: erase them first, or keep the account.
+    if (this.journey?.isConfigured()) await this.journey.deleteStudent(userId);
     const deleted = await this.usersRepository.deleteAccountData(userId);
     if (!deleted) throw new NotFoundException('User not found');
     if (this.redisService) {
