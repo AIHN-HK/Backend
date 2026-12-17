@@ -11,6 +11,7 @@ export interface ChatJobData extends ChatMessageInput {
 export interface ChatTurnInput extends ChatJobData {
   signal?: AbortSignal;
   onToken: (token: string) => void;
+  onTool?: (tool: string) => void;
   onEnd: () => void;
 }
 export type AiStreamOutcome = 'completed' | 'cancelled';
@@ -18,6 +19,12 @@ export interface ChatTokenEvent {
   sessionId: number;
   turnId: string;
   token: string;
+}
+/** AI-Service is about to run a tool; the page shows it while the student waits. */
+export interface ChatToolEvent {
+  sessionId: number;
+  turnId: string;
+  tool: string;
 }
 export type ChatEndEvent =
   | { sessionId: number; turnId: string; status: AiStreamOutcome }
@@ -48,6 +55,8 @@ export interface AiStreamInput {
   test_json: unknown;
   signal?: AbortSignal;
   onToken: (token: string) => void;
+  /** Tool name sent by AI-Service in the `tool` field of an empty token frame. */
+  onTool?: (tool: string) => void;
 }
 
 export function isRecord(value: unknown): value is Record<string, unknown> {

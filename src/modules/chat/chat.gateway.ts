@@ -27,6 +27,7 @@ import { allowedOrigins } from '../../core/config/cors.options';
 import {
   ChatEndEvent,
   ChatTokenEvent,
+  ChatToolEvent,
   hasSessionId,
   isChatMessage,
   isRecord,
@@ -273,6 +274,11 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
       content: payload.token,
       turnId: payload.turnId,
     });
+  }
+  @OnEvent('chat.tool')
+  handleChatTool(payload: ChatToolEvent) {
+    if (this.generatingMap.get(payload.sessionId) !== payload.turnId) return;
+    this.server.to(`session-${payload.sessionId}`).emit('answer_tool', payload);
   }
   @OnEvent('chat.end')
   handleChatEnd(payload: ChatEndEvent) {

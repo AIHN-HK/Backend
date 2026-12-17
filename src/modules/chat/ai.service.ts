@@ -140,6 +140,11 @@ export class AiService implements OnModuleDestroy {
               fail('AI_PROTOCOL_ERROR', 'AI response exceeded its size limit.');
               return;
             }
+            if (
+              typeof payload.tool === 'string' &&
+              /^\w{1,64}$/.test(payload.tool)
+            )
+              data.onTool?.(payload.tool);
             data.onToken(payload.content);
           } else if (payload.type === 'end') {
             if (!receivedLength) {

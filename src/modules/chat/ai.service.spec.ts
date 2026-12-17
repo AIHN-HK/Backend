@@ -59,6 +59,23 @@ describe('AI stream lifecycle', () => {
     expect(socket.close).toHaveBeenCalledTimes(1);
   });
 
+  it('reports tool names and ignores malformed ones', async () => {
+    const { service, sockets, input } = setup();
+    const onTool = jest.fn();
+    const pending = service.streamAsk({ ...input, onTool });
+    const socket = sockets[0];
+    socket.emit('open');
+    for (const tool of ['search_web', 5, '<b>x</b>', ''])
+      socket.emit(
+        'message',
+        Buffer.from(JSON.stringify({ type: 'token', content: '', tool })),
+      );
+    socket.emit('message', Buffer.from('{"type":"token","content":"Xong"}'));
+    socket.emit('message', Buffer.from('{"type":"end"}'));
+    await expect(pending).resolves.toBe('completed');
+    expect(onTool.mock.calls).toEqual([['search_web']]);
+  });
+
   it.each([
     ['message', '{"type":"end"}', 'AI_PROTOCOL_ERROR'],
     ['close', undefined, 'AI_CONNECTION_CLOSED'],
