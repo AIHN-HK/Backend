@@ -111,7 +111,8 @@ Lượt gợi ý mới xếp tối đa 10 nghề theo độ tương đồng RIAS
 | `MAIL_*`, `SENDGRID_API_KEY` | SMTP khi chạy dev, SendGrid trong production |
 | `AI_WS_URL` | Origin WebSocket của AI-Service nhìn từ Backend, ví dụ `ws://127.0.0.1:8000` khi cả hai chạy trên máy |
 | `AI_HTTP_URL`, `AI_HTTP_TIMEOUT_MS` | Origin REST của AI-Service cho Hành trình và lịch sử chat; thời gian chờ (mặc định 10 000 ms) |
-| `INTERNAL_API_KEY` | Khóa gửi kèm header `X-Internal-Key`, trùng khóa bên AI-Service. Bắt buộc ở production khi có `AI_HTTP_URL` |
+| `ETL_HTTP_URL` | Origin REST của ETL-Service cho trang quản trị kho tài liệu, ví dụ `http://knowledge_etl:8001`. Thiếu thì `/admin/knowledge` trả 503 `KNOWLEDGE_NOT_CONFIGURED` |
+| `INTERNAL_API_KEY` | Khóa gửi kèm header `X-Internal-Key`, trùng khóa bên AI-Service và ETL-Service. Bắt buộc ở production khi có `AI_HTTP_URL` hoặc `ETL_HTTP_URL` |
 | `CORS_ORIGINS`, `TRUST_PROXY_HOPS` | Origin Frontend được phép và số proxy tin cậy |
 | `CAREER_IMAGE_DIRECTORY` | Thư mục ảnh nghề. Mặc định `storage/career-images` |
 
