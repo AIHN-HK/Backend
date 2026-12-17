@@ -196,7 +196,11 @@ export function rankHollandCareers(
     }));
 }
 
-/** Never normalize historical scores using today's question bank. */
+/**
+ * Never normalize historical scores using today's question bank.
+ * Five-point snapshots (scale "likert5") store scores as percentages and leave
+ * "Không rõ" (null) answers out; older ones store the number of "Có" answers.
+ */
 export function normalizeSnapshot(
   snapshot: unknown,
   scores: Vector,
@@ -204,6 +208,8 @@ export function normalizeSnapshot(
   if (!snapshot || typeof snapshot !== 'object') return null;
   const rows = (snapshot as { questions?: unknown }).questions;
   if (!Array.isArray(rows) || !rows.length) return null;
+  const likert = (snapshot as { scale?: unknown }).scale === 'likert5';
+  const allowed = likert ? [0, 1, 2, 3, 4, null] : [0, 1];
   const counts = Object.fromEntries(codes.map((c) => [c, 0])) as Vector;
   const sums = { ...counts },
     ids = new Set<number>();
@@ -214,14 +220,24 @@ export function normalizeSnapshot(
       !Number.isSafeInteger(row.id) ||
       row.id <= 0 ||
       ids.has(row.id) ||
-      ![0, 1].includes(row.answerValue)
+      !allowed.includes(row.answerValue)
     )
       return null;
     ids.add(row.id);
+    if (row.answerValue === null) continue;
     counts[row.type as Code]++;
     sums[row.type as Code] += row.answerValue;
   }
-  if (!codes.every((c) => counts[c] > 0 && sums[c] === scores[c])) return null;
+  if (!codes.every((c) => counts[c] > 0)) return null;
+  if (likert) {
+    const percentages = Object.fromEntries(
+      codes.map((c) => [c, Math.round((sums[c] * 100) / (counts[c] * 4))]),
+    ) as Vector;
+    return codes.every((c) => percentages[c] === scores[c])
+      ? percentages
+      : null;
+  }
+  if (!codes.every((c) => sums[c] === scores[c])) return null;
   return Object.fromEntries(
     codes.map((c) => [c, (sums[c] / counts[c]) * 100]),
   ) as Vector;

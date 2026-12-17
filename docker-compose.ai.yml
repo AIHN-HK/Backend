@@ -1,0 +1,11 @@
+# Local: nối Backend vào mạng của AI-Service.
+services:
+  app:
+    environment:
+      # Mạng AI cũng có service tên "redis": dùng tên container để không nối nhầm.
+      REDIS_HOST: backend-redis-1
+    networks: [default, ai]
+networks:
+  ai:
+    name: chatbot-service_chatbot_network
+    external: true
