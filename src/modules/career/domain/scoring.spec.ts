@@ -134,6 +134,35 @@ it('normalizes only verified historical binary snapshots', () => {
   ).toBeNull();
 });
 
+it('normalizes five-point snapshots and leaves unknown answers out', () => {
+  const values: Record<string, (number | null)[]> = {
+    R: [1, null],
+    I: [4, 4],
+    A: [2, 3],
+    S: [3, 3],
+    E: [0, 0],
+    C: [2, 2],
+  };
+  const questions = Object.entries(values).flatMap(([type, answers], group) =>
+    answers.map((answerValue, index) => ({
+      id: group * 2 + index + 1,
+      type,
+      answerValue,
+    })),
+  );
+  const scores = { R: 25, I: 100, A: 63, S: 75, E: 0, C: 50 };
+  const snapshot = { scale: 'likert5', questions };
+  expect(normalizeSnapshot(snapshot, scores)).toEqual(scores);
+  expect(normalizeSnapshot(snapshot, { ...scores, A: 62 })).toBeNull();
+  expect(normalizeSnapshot({ questions }, scores)).toBeNull();
+  const unknownGroup = questions.map((q) =>
+    q.type === 'R' ? { ...q, answerValue: null } : q,
+  );
+  expect(
+    normalizeSnapshot({ scale: 'likert5', questions: unknownGroup }, scores),
+  ).toBeNull();
+});
+
 it('ranks only informative Holland shapes and keeps skill readiness separate', () => {
   const blank = { R: 0, I: 0, A: 0, S: 0, E: 0, C: 0 };
   const candidates = [

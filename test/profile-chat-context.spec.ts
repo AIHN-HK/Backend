@@ -18,7 +18,7 @@ describe('profile and AI context', () => {
     await s.update(1, { fullname: 'New', phone: '0901234567' });
     expect(deleted).toContain('user-context-1');
   });
-  it('a chat turn reads the owned result without sending profile identifiers', async () => {
+  it("a chat turn reads the student's result and sends no profile or history", async () => {
     let sent: any;
     const getResultRanking = jest.fn(async () => ({
       attemptId: 9,
@@ -28,20 +28,7 @@ describe('profile and AI context', () => {
       top_code: 'RIA',
     }));
     const database: any = {
-      chatMessage: {
-        create: async () => {},
-        findMany: async () => [],
-        updateMany: async () => {},
-      },
-      chatSession: {
-        findUnique: async () => ({
-          userId: 1,
-          attemptId: 9,
-          attempt: { userId: 1 },
-        }),
-        updateMany: async () => {},
-      },
-      $transaction: async (fn: any) => fn(database),
+      chatSession: { findUnique: async () => ({ id: 10, userId: 1 }) },
     };
     const ai = {
       streamAsk: (payload: any) => {
@@ -52,9 +39,11 @@ describe('profile and AI context', () => {
     const s = new ChatService(
       new ChatRepository(database),
       ai as any,
-      new ChatContextBuilder(new ChatRepository(database), {
-        getResultRanking,
-      } as any),
+      new ChatContextBuilder(
+        { latestCompleted: async () => ({ id: 9 }) } as any,
+        { getResultRanking } as any,
+      ),
+      {} as any,
     );
     await s.handleUserMessageStream({
       sessionId: 10,
@@ -65,12 +54,15 @@ describe('profile and AI context', () => {
       onEnd: () => {},
     });
     expect(getResultRanking).toHaveBeenCalledWith(9, 1);
+    expect(sent.userId).toBe(1);
     expect(sent.profile_json).toEqual({});
+    expect(sent).not.toHaveProperty('history');
     expect(sent.test_json).toEqual({
       ranked: [],
       scores: {},
       top3: [],
       top_code: 'RIA',
+      max_score: 100,
     });
   });
 });

@@ -1,4 +1,3 @@
-import { CareerModule } from '../career';
 import { Module } from '@nestjs/common';
 import { ChatGateway } from './chat.gateway';
 import { ChatService } from './chat.service';
@@ -6,6 +5,8 @@ import { AiService } from './ai.service';
 import { ChatController } from './chat.controller';
 import { ResultModule } from '../result';
 import { AuthModule } from '../auth';
+import { AttemptModule } from '../attempt';
+import { JourneyModule } from '../journey';
 import { BullModule } from '@nestjs/bull';
 import { ChatProcessor } from './chat.processor';
 import { ChatTurnService } from './chat-turn.service';
@@ -25,7 +26,8 @@ import { ChatContextBuilder } from './chat-context.builder';
   ],
   imports: [
     ResultModule,
-    CareerModule,
+    AttemptModule,
+    JourneyModule,
     AuthModule,
     BullModule.registerQueue({
       name: 'ai-chat-queue',

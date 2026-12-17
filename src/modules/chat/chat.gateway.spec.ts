@@ -31,9 +31,16 @@ describe('chat turn coordination at the gateway', () => {
       getJob: jest.fn(async () => null),
     };
     const chat: any = {
-      saveUserMessage: jest.fn(),
       assertSessionOwner: async () => ({}),
       stopGeneration: jest.fn(async () => {}),
+      openStudentSession: jest.fn(async (userId: number) => ({
+        id: 9,
+        userId,
+        title: 'Trò chuyện với AIHN',
+      })),
+    };
+    const attempts: any = {
+      latestCompleted: jest.fn(async () => ({ id: 5, finishAt: new Date() })),
     };
     const gateway = new ChatGateway(
       chat,
@@ -41,6 +48,7 @@ describe('chat turn coordination at the gateway', () => {
       { verify: () => ({ userId: 1 }) } as any,
       queue,
       turns,
+      attempts,
     );
     gateway.server = { to: () => ({ emit }) } as any;
     const socket: any = {
@@ -50,8 +58,42 @@ describe('chat turn coordination at the gateway', () => {
       join: jest.fn(),
       leave: jest.fn(),
     };
-    return { gateway, turns, queue, chat, socket, emit };
+    return { gateway, turns, queue, chat, attempts, socket, emit };
   }
+  function connecting() {
+    return {
+      id: 'socket-1',
+      handshake: { auth: { token: 'fixture' } },
+      data: {} as any,
+      emit: jest.fn(),
+      join: jest.fn(),
+      disconnect: jest.fn(),
+    } as any;
+  }
+  it("reopens the student's single chat on every connection", async () => {
+    const fixture = setup();
+    const client = connecting();
+    await fixture.gateway.handleConnection(client);
+    expect(fixture.chat.openStudentSession).toHaveBeenCalledWith(1, 'socket-1');
+    expect(client.data.sessionId).toBe(9);
+    expect(client.emit).toHaveBeenCalledWith(
+      'connected',
+      expect.objectContaining({ sessionId: 9, attemptId: 5 }),
+    );
+    expect(client.disconnect).not.toHaveBeenCalled();
+  });
+  it('refuses to open a chat before the assessment is complete', async () => {
+    const fixture = setup();
+    fixture.attempts.latestCompleted.mockResolvedValue(null);
+    const client = connecting();
+    await fixture.gateway.handleConnection(client);
+    expect(fixture.chat.openStudentSession).not.toHaveBeenCalled();
+    expect(client.emit).toHaveBeenCalledWith(
+      'error',
+      expect.objectContaining({ code: 'ASSESSMENT_REQUIRED' }),
+    );
+    expect(client.disconnect).toHaveBeenCalled();
+  });
   it('rejects a busy session without queueing another turn', async () => {
     const fixture = setup();
     fixture.turns.reserve.mockRejectedValue(new ConflictException());
@@ -76,10 +118,8 @@ describe('chat turn coordination at the gateway', () => {
   ])('rejects malformed payload %p without side effects', async (payload) => {
     const fixture = setup();
     await fixture.gateway.handleAsk(payload, fixture.socket);
-    await fixture.gateway.handleMessage(payload, fixture.socket);
     expect(fixture.turns.reserve).not.toHaveBeenCalled();
     expect(fixture.queue.add).not.toHaveBeenCalled();
-    expect(fixture.chat.saveUserMessage).not.toHaveBeenCalled();
     expect(fixture.socket.emit).toHaveBeenCalled();
   });
   it.each([null, [], {}])(

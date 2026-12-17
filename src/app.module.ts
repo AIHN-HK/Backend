@@ -29,7 +29,8 @@ import { redisOptions } from './core/config/redis.options';
 import { EventEmitterModule } from '@nestjs/event-emitter';
 import { CareerModule } from './modules/career';
 import { AdminModule } from './modules/admin';
-import { GuestAssessmentModule } from './modules/guest-assessment';
+import { JourneyModule } from './modules/journey';
+import { KnowledgeModule } from './modules/knowledge';
 @Module({
   imports: [
     ThrottlerModule.forRoot([
@@ -44,7 +45,6 @@ import { GuestAssessmentModule } from './modules/guest-assessment';
     AuthModule,
     AdminModule,
     CareerModule,
-    GuestAssessmentModule,
     // UsersModule,
     HealthModule,
     QuestionModule,
@@ -53,6 +53,8 @@ import { GuestAssessmentModule } from './modules/guest-assessment';
     TestSessionModule,
     ResultModule,
     ChatModule,
+    JourneyModule,
+    KnowledgeModule,
     TopcodeModule,
     PriorityModule,
     RedisModule,

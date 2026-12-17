@@ -356,28 +356,33 @@ async function main() {
     const questions = await prisma.question.findMany({
       orderBy: { id: 'asc' },
     });
-    const start = async () => {
-      const response = await request('/test-session', { method: 'POST' });
+    const start = async (token = tokens[0]) => {
+      const response = await request(
+        '/test-session',
+        { method: 'POST' },
+        token,
+      );
       assert.equal(response.status, 201);
       return response.body.data.id as number;
     };
+    // Five-point answers: only the first (R) question is "Rất thích".
     const payload = (attemptId: number) => ({
       attemptId,
       answers: questions.map((question, index) => ({
         questionId: question.id,
-        check: index === 0,
+        value: index === 0 ? 4 : 0,
       })),
     });
     const attemptId = await start();
     assert.equal(
       (
-        await request('/answer/submit-v2', {
+        await request('/answer/submit', {
           method: 'POST',
           body: JSON.stringify({
             attemptId,
             answers: questions.map((question, index) => ({
               questionId: question.id,
-              check: index === 0 ? 'false' : index === 1,
+              value: index === 0 ? 'false' : 1,
             })),
           }),
         })
@@ -387,7 +392,7 @@ async function main() {
     assert.equal(
       (
         await request(
-          '/answer/submit-v2',
+          '/answer/submit',
           { method: 'POST', body: JSON.stringify(payload(attemptId)) },
           tokens[2],
         )
@@ -396,7 +401,7 @@ async function main() {
     );
     const concurrent = await Promise.all(
       [1, 2].map(() =>
-        request('/answer/submit-v2', {
+        request('/answer/submit', {
           method: 'POST',
           body: JSON.stringify(payload(attemptId)),
         }),
@@ -425,20 +430,14 @@ async function main() {
         .formattedHistory.length,
       1,
     );
-    const second = await start();
-    assert.equal(
-      (
-        await request('/answer/submit-v2', {
-          method: 'POST',
-          body: JSON.stringify(payload(second)),
-        })
-      ).status,
-      201,
-    );
+    // One assessment per student: a second start is refused.
+    const again = await request('/test-session', { method: 'POST' });
+    assert.equal(again.status, 409);
+    assert.equal(again.body.code, 'ASSESSMENT_ALREADY_COMPLETED');
     assert.equal(
       (await request('/test-session/history-by-user?limit=2')).body.data
         .formattedHistory.length,
-      2,
+      1,
     );
     assert.equal(
       (await request('/test-session/history-by-user?limit=-1')).status,
@@ -448,16 +447,17 @@ async function main() {
       (await request('/test-session/history-by-user?cursorId=1')).status,
       400,
     );
-    const rollback = await start();
+    const rollback = await start(tokens[2]);
     await prisma.snapShot.create({
       data: { attemptId: rollback, snapshot: {} },
     });
     assert.equal(
       (
-        await request('/answer/submit-v2', {
-          method: 'POST',
-          body: JSON.stringify(payload(rollback)),
-        })
+        await request(
+          '/answer/submit',
+          { method: 'POST', body: JSON.stringify(payload(rollback)) },
+          tokens[2],
+        )
       ).status,
       409,
     );
@@ -477,7 +477,7 @@ async function main() {
     await prisma.snapShot.delete({ where: { attemptId: rollback } });
     await prisma.attempt.delete({ where: { id: rollback } });
     console.log(
-      'PASS local HTTP/PostgreSQL: strict boolean, ownership, concurrent completion, atomic snapshot rollback, current history, bounded pagination.',
+      'PASS local HTTP/PostgreSQL: strict five-point values, one assessment per student, ownership, concurrent completion, atomic snapshot rollback, current history, bounded pagination.',
     );
 
     const adminBody = {

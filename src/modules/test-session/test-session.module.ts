@@ -5,12 +5,19 @@ import { QuestionModule } from '../question';
 import { TopcodeModule } from '../topcode';
 import { AttemptModule } from '../attempt';
 import { ResultModule } from '../result';
+import { JourneyModule } from '../journey';
 import { TestSessionController } from './test-session.controller';
 
 @Module({
   controllers: [TestSessionController],
   providers: [TestSessionService, SessionRepository],
   exports: [TestSessionService],
-  imports: [QuestionModule, AttemptModule, TopcodeModule, ResultModule],
+  imports: [
+    QuestionModule,
+    AttemptModule,
+    TopcodeModule,
+    ResultModule,
+    JourneyModule,
+  ],
 })
 export class TestSessionModule {}

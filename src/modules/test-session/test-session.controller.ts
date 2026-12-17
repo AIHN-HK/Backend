@@ -42,6 +42,13 @@ export class TestSessionController {
   ) {
     await this.sessionService.deleteDraft(id, ownerId);
   }
+  // Declared before ':id' so "mine" is not parsed as an attempt id.
+  @ApiBearerAuth('JWT-auth')
+  @ResponseMessage('Assessment, journey and chat history deleted')
+  @Delete('mine')
+  resetMine(@CurrentUser('id') userId: number) {
+    return this.sessionService.resetMine(userId);
+  }
   @ResponseMessage('Session deleted successfully')
   @Roles(UserRole.ADMIN)
   @Delete(':id')

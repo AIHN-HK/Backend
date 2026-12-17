@@ -99,7 +99,7 @@ model Answer {
   id          Int      @id @default(autoincrement())
   attemptId   Int
   questionId  Int
-  answerValue Int
+  answerValue Int?
   attempt     Attempt  @relation(fields: [attemptId], references: [id])
   question    Question @relation(fields: [questionId], references: [id])
 
@@ -127,10 +127,10 @@ model ChatSession {
   createdAt DateTime          @default(now())
   closedAt  DateTime?
   title     String?
-  attemptId Int
+  attemptId Int?
   summary   String?
   messages  ChatMessage[]
-  attempt   Attempt           @relation(fields: [attemptId], references: [id])
+  attempt   Attempt?          @relation(fields: [attemptId], references: [id])
   user      User              @relation(fields: [userId], references: [id])
 
   @@index([userId])

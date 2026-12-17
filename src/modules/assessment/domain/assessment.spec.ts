@@ -3,113 +3,118 @@ import { rankScores, ScoreItem } from './rank-scores';
 import { analyzeRiasec } from './analyze-riasec';
 import { RiasecCode, RiasecScore } from './riasec.types';
 
-describe('assessment domain invariants', () => {
-  it('counts only selected inputs passed by submission', () => {
-    expect(
-      new ScoreCalculatorService().calculateScores([
-        { type: 'R' },
-        { type: 'R' },
-        { type: 'C' },
-      ]).score,
-    ).toEqual({ R: 2, I: 0, A: 0, S: 0, E: 0, C: 1 });
+const uniform = (value: number): RiasecScore => ({
+  R: value,
+  I: value,
+  A: value,
+  S: value,
+  E: value,
+  C: value,
+});
+
+describe('five-point scoring', () => {
+  const calc = new ScoreCalculatorService();
+  it('scores each group as a percentage of its answered maximum', () => {
+    const { score, answered } = calc.calculateScores([
+      { type: 'R', value: 4 },
+      { type: 'R', value: 2 },
+      { type: 'I', value: 0 },
+      { type: 'I', value: 1 },
+      { type: 'C', value: 3 },
+    ]);
+    expect(score).toEqual({ R: 75, I: 13, A: 0, S: 0, E: 0, C: 75 });
+    expect(answered).toEqual({ R: 2, I: 2, A: 0, S: 0, E: 0, C: 1 });
   });
+  it('leaves "Không rõ" out of both the sum and the maximum', () => {
+    const { score, answered } = calc.calculateScores([
+      { type: 'A', value: 4 },
+      { type: 'A', value: null },
+      { type: 'A', value: null },
+    ]);
+    expect(score.A).toBe(100);
+    expect(answered.A).toBe(1);
+  });
+  it('scores a group answered only with "Không rõ" as 0', () => {
+    const { score, answered } = calc.calculateScores([
+      { type: 'S', value: null },
+      { type: 'S', value: null },
+      { type: 'E', value: 2 },
+    ]);
+    expect(score.S).toBe(0);
+    expect(answered.S).toBe(0);
+    expect(score.E).toBe(50);
+  });
+  it('reaches the full scale when every answer is "Rất thích"', () => {
+    const answers = (['R', 'I', 'A', 'S', 'E', 'C'] as RiasecCode[]).flatMap(
+      (type) => Array.from({ length: 6 }, () => ({ type, value: 4 as const })),
+    );
+    expect(calc.calculateScores(answers).score).toEqual(uniform(100));
+  });
+});
+
+describe('ranking', () => {
   it('keeps stable ties and competition ranks without mutating input', () => {
     const input: ScoreItem[] = [
-      { type: 'I', score: 3 },
-      { type: 'R', score: 3 },
-      { type: 'A', score: 1 },
+      { type: 'I', score: 75 },
+      { type: 'R', score: 75 },
+      { type: 'A', score: 25 },
     ];
     expect(rankScores(input)).toEqual([
-      { type: 'I', score: 3, rank: 1 },
-      { type: 'R', score: 3, rank: 1 },
-      { type: 'A', score: 1, rank: 3 },
+      { type: 'I', score: 75, rank: 1 },
+      { type: 'R', score: 75, rank: 1 },
+      { type: 'A', score: 25, rank: 3 },
     ]);
     expect(input.every((item) => item.rank === undefined)).toBe(true);
   });
-  it.each([12, 18])('classifies inclusive high boundary %i', (score) => {
-    expect(
-      analyzeRiasec('RIA', {
-        R: score,
-        I: score,
-        A: score,
-        S: score,
-        E: score,
-        C: score,
-      }),
-    ).toEqual({ type: 'ALL_HIGH', condition: 'ALL_HIGH' });
+  it('uses the saved priority order to break ties', () => {
+    const ranked = rankScores(
+      [
+        { type: 'R', score: 80 },
+        { type: 'I', score: 60 },
+        { type: 'S', score: 60 },
+      ],
+      'RSI',
+    );
+    expect(ranked.map(({ type, rank }) => [type, rank])).toEqual([
+      ['R', 1],
+      ['S', 2],
+      ['I', 2],
+    ]);
   });
-  it.each([0, 2, 3, 6])('classifies inclusive low boundary %i', (score) => {
-    expect(
-      analyzeRiasec('RIA', {
-        R: score,
-        I: score,
-        A: score,
-        S: score,
-        E: score,
-        C: score,
-      }),
-    ).toEqual({ type: 'ALL_LOW', condition: 'ALL_LOW' });
+});
+
+describe('Holland special cases on the 0–100 scale', () => {
+  it.each([67, 80, 100])('classifies %i in every group as ALL_HIGH', (v) => {
+    expect(analyzeRiasec('RIA', uniform(v))).toEqual({
+      type: 'ALL_HIGH',
+      condition: 'ALL_HIGH',
+    });
+  });
+  it.each([0, 20, 33])('classifies %i in every group as ALL_LOW', (v) => {
+    expect(analyzeRiasec('RIA', uniform(v))).toEqual({
+      type: 'ALL_LOW',
+      condition: 'ALL_LOW',
+    });
+  });
+  it.each([34, 50, 66])('treats uniform %i as a normal result', (v) => {
+    expect(analyzeRiasec('RIA', uniform(v)).type).toBe('NORMAL');
   });
   it.each<[RiasecCode, RiasecCode, string]>([
     ['R', 'S', 'R_S'],
     ['I', 'E', 'I_E'],
     ['A', 'C', 'A_C'],
   ])('uses opposite pair %s/%s', (first, second, condition) => {
-    const scores: RiasecScore = { R: 0, I: 0, A: 0, S: 0, E: 0, C: 0 };
-    scores[first] = 10;
-    scores[second] = 9;
-    expect(analyzeRiasec(first + second, scores)).toEqual({
+    const scores = uniform(0);
+    scores[first] = 90;
+    scores[second] = 85;
+    expect(analyzeRiasec(first + second + 'A', scores)).toEqual({
       type: 'OPPOSITE',
       condition,
     });
   });
-  it('preserves normal top-code order outside uniform thresholds', () => {
+  it('preserves normal top-code order', () => {
     expect(
-      analyzeRiasec('RIA', { R: 19, I: 11, A: 2, S: 0, E: 0, C: 0 }),
+      analyzeRiasec('RIA', { R: 90, I: 60, A: 40, S: 10, E: 0, C: 0 }),
     ).toEqual({ type: 'NORMAL', codes: ['R', 'I', 'A'] });
   });
-});
-
-it('uses saved TopCode to break score ties in ranking and interpretation', () => {
-  const scores = { R: 8, I: 7, A: 0, S: 7, E: 0, C: 0 };
-  expect(analyzeRiasec('RSI', scores)).toEqual({
-    type: 'OPPOSITE',
-    condition: 'R_S',
-  });
-  const ranked = rankScores(
-    [
-      { type: 'R', score: 8 },
-      { type: 'I', score: 7 },
-      { type: 'S', score: 7 },
-    ],
-    'RSI',
-  );
-  expect(ranked.map(({ type, rank }) => [type, rank])).toEqual([
-    ['R', 1],
-    ['S', 2],
-    ['I', 2],
-  ]);
-});
-
-it('classifies a full Yes result relative to the question count in each group', () => {
-  const scores = { R: 19, I: 18, A: 18, S: 18, E: 18, C: 18 };
-  const questions = Object.entries(scores).flatMap(([type, count]) =>
-    Array.from({ length: count }, () => ({ type })),
-  );
-  expect(analyzeRiasec('RIA', scores, questions)).toEqual({
-    type: 'ALL_HIGH',
-    condition: 'ALL_HIGH',
-  });
-});
-
-it('scales 6-question groups to high and low thresholds', () => {
-  const questions = ['R', 'I', 'A', 'S', 'E', 'C'].flatMap((type) =>
-    Array.from({ length: 6 }, () => ({ type })),
-  );
-  expect(
-    analyzeRiasec('RIA', { R: 4, I: 4, A: 4, S: 4, E: 4, C: 4 }, questions),
-  ).toEqual({ type: 'ALL_HIGH', condition: 'ALL_HIGH' });
-  expect(
-    analyzeRiasec('RIA', { R: 2, I: 2, A: 2, S: 2, E: 2, C: 2 }, questions),
-  ).toEqual({ type: 'ALL_LOW', condition: 'ALL_LOW' });
 });

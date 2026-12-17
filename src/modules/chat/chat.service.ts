@@ -1,73 +1,39 @@
 import {
   ForbiddenException,
   Injectable,
-  Logger,
-  OnModuleDestroy,
-  OnModuleInit,
-  Optional,
   UnauthorizedException,
 } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
+import { JourneyService } from '../journey';
 import { AiService } from './ai.service';
-import {
-  AiStreamOutcome,
-  ChatCursor,
-  ChatTurnInput,
-  ChatMessageInput,
-} from './chat.contracts';
+import { AiStreamOutcome, ChatTurnInput } from './chat.contracts';
 import { ChatRepository } from './chat.repository';
 import { ChatContextBuilder } from './chat-context.builder';
-@Injectable()
-export class ChatService implements OnModuleInit, OnModuleDestroy {
-  private readonly logger = new Logger(ChatService.name);
-  private purgeTimer?: NodeJS.Timeout;
 
+/** Message as the current Frontend reads it (`advisor.api.ts`). */
+export interface LegacyChatMessage {
+  id: number;
+  sessionId: number;
+  role: 'user' | 'assistant';
+  content: string;
+  createdAt: string;
+}
+interface StoredMessage {
+  role?: unknown;
+  content?: unknown;
+  created_at?: unknown;
+}
+const LEGACY_HISTORY_LIMIT = 200;
+
+@Injectable()
+export class ChatService {
   constructor(
     private readonly repository: ChatRepository,
     private readonly aiService: AiService,
     private readonly context: ChatContextBuilder,
-    @Optional() private readonly configService?: ConfigService,
+    private readonly journey: JourneyService,
   ) {}
-
-  async onModuleInit() {
-    if (!this.configService) return;
-    await this.purgeExpiredSessions().catch((error) => {
-      this.logger.warn(
-        `Initial chat retention purge failed: ${
-          error instanceof Error ? error.message : String(error)
-        }`,
-      );
-      return 0;
-    });
-    this.purgeTimer = setInterval(() => {
-      void this.purgeExpiredSessions().catch((error) => {
-        this.logger.warn(
-          `Scheduled chat retention purge failed: ${
-            error instanceof Error ? error.message : String(error)
-          }`,
-        );
-      });
-    }, 86_400_000);
-    this.purgeTimer.unref();
-  }
-
-  onModuleDestroy() {
-    if (this.purgeTimer) {
-      clearInterval(this.purgeTimer);
-      this.purgeTimer = undefined;
-    }
-  }
-  saveUserMessage(input: ChatMessageInput) {
-    return this.repository.saveUserMessage(input);
-  }
-  saveQuestion(sessionId: number, content: string) {
-    return this.repository.saveQuestion(sessionId, content);
-  }
-  createSession(socketId: string, userId: number, attemptId: number) {
-    return this.repository.createSession(socketId, userId, attemptId);
-  }
-  createSessionChat(userId: number, attemptId: number) {
-    return this.repository.createSessionChat(userId, attemptId);
+  openStudentSession(userId: number, socketId: string) {
+    return this.repository.openStudentSession(userId, socketId);
   }
   closeSession(sessionId: number) {
     return this.repository.closeSession(sessionId);
@@ -75,52 +41,31 @@ export class ChatService implements OnModuleInit, OnModuleDestroy {
   async stopGeneration(sessionId: number, turnId?: string) {
     this.aiService.stopGeneration(sessionId, turnId);
   }
+  /** AI-Service stores the turn (question and answer); Backend only relays tokens. */
   async handleUserMessageStream(
     input: ChatTurnInput,
   ): Promise<AiStreamOutcome> {
     const { sessionId, content, userId, turnId, signal, onToken, onEnd } =
       input;
-    const session = await this.assertSessionOwner(sessionId, userId);
+    await this.assertSessionOwner(sessionId, userId);
     if (signal?.aborted) return 'cancelled';
-    const context = await this.context.build(session);
-    const existing = await this.context.pendingHistory(sessionId);
-    if (
-      existing.length >= 200 ||
-      existing.reduce((size, message) => size + message.content.length, 0) +
-        content.length >
-        100000
-    ) {
-      throw new Error(
-        'Pending chat history exceeded its limit; start a new session.',
-      );
-    }
-    await this.repository.saveUserMessage({ sessionId, content });
-    const history = await this.context.pendingHistory(sessionId);
-    await this.repository.renameNewSession(sessionId, content);
-    let fullAnswer = '';
+    const context = await this.context.build(userId);
+    if (signal?.aborted) return 'cancelled';
     const outcome = await this.aiService.streamAsk({
       sessionId,
+      userId,
       turnId,
       signal,
       message: content,
       ...context,
-      history,
-      onToken: (token) => {
-        fullAnswer += token;
-        onToken(token);
-      },
+      onToken,
     });
     if (outcome === 'cancelled' || signal?.aborted) return 'cancelled';
-    await this.repository.completeTurn(
-      sessionId,
-      fullAnswer,
-      history.map((message) => message.id),
-    );
     onEnd();
     return 'completed';
   }
-  getSessionsChatByUser(userId: number, cursor?: ChatCursor) {
-    return this.repository.getSessionsChatByUser(userId, cursor);
+  getSessionsByUser(userId: number) {
+    return this.repository.getSessionsByUser(userId);
   }
   async assertSessionOwner(sessionId: number, userId: number) {
     if (!Number.isSafeInteger(userId) || userId <= 0)
@@ -132,21 +77,41 @@ export class ChatService implements OnModuleInit, OnModuleDestroy {
       throw new ForbiddenException('Session does not belong to you');
     return session;
   }
-  async getMessage(sessionId: number, userId: number, cursor?: ChatCursor) {
+  /**
+   * Transitional: the current Frontend reads one chat's messages here. The chat is
+   * the student's whole history at AI-Service, mapped to the old shape. The new
+   * page reads `/journey/messages` with paging instead.
+   */
+  async getLegacyMessages(
+    sessionId: number,
+    userId: number,
+  ): Promise<LegacyChatMessage[]> {
     await this.assertSessionOwner(sessionId, userId);
-    return this.repository.getMessage(sessionId, cursor);
+    const rows = await this.journey.forStudent<StoredMessage[]>(userId, {
+      path: '/messages',
+      query: { limit: LEGACY_HISTORY_LIMIT },
+    });
+    return (Array.isArray(rows) ? rows : [])
+      .filter(
+        (row) =>
+          (row.role === 'student' || row.role === 'agent') &&
+          typeof row.content === 'string' &&
+          typeof row.created_at === 'string',
+      )
+      .map((row, index) => ({
+        id: index + 1,
+        sessionId,
+        role: row.role === 'student' ? 'user' : 'assistant',
+        content: row.content as string,
+        createdAt: toIso(row.created_at as string),
+      }));
   }
-  async deleteSession(sessionId: number, userId: number) {
-    await this.assertSessionOwner(sessionId, userId);
-    await this.repository.deleteSession(sessionId);
-    return { deleted: true, sessionId };
-  }
-  async purgeExpiredSessions(daysOverride?: number): Promise<number> {
-    const days =
-      daysOverride ??
-      this.configService?.get<number>('CHAT_RETENTION_DAYS', 180) ??
-      180;
-    const cutoff = new Date(Date.now() - Math.max(1, days) * 86_400_000);
-    return this.repository.purgeExpiredSessions(cutoff);
-  }
+}
+
+function toIso(value: string) {
+  // AI-Service may send naive UTC times; the Frontend requires an offset.
+  const time = Date.parse(
+    /[zZ]|[+-]\d{2}:\d{2}$/.test(value) ? value : `${value}Z`,
+  );
+  return Number.isFinite(time) ? new Date(time).toISOString() : value;
 }

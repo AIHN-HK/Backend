@@ -7,6 +7,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { AttemptRepository } from '../attempt';
+import { JourneyClient } from '../journey';
 import { TopcodeRepository } from '../topcode';
 import { RiasecScore } from '../assessment';
 import { analyzeRiasec } from '../assessment';
@@ -22,6 +23,7 @@ export class TestSessionService {
     private readonly attemptRepository: AttemptRepository,
     private readonly topcodeRepository: TopcodeRepository,
     private readonly resultRepository: ResultRepository,
+    private readonly journey: JourneyClient,
   ) {}
 
   async createSession(id: number) {
@@ -37,6 +39,16 @@ export class TestSessionService {
     )
       throw new ConflictException('Không còn bộ câu hỏi của lần làm này.');
     return attempt.questionSet;
+  }
+
+  /**
+   * "Làm lại từ đầu": erase the journey and chat history at AI-Service, then the
+   * assessment and chat sessions here. If AI-Service refuses (423 while a chat
+   * turn runs, 503 when down) nothing is deleted.
+   */
+  async resetMine(userId: number) {
+    if (this.journey.isConfigured()) await this.journey.deleteStudent(userId);
+    return this.sessionRepository.removeAllForUser(userId);
   }
 
   deleteDraft(id: number, userId: number) {
@@ -97,14 +109,9 @@ export class TestSessionService {
             E: h.result.scoreE,
             C: h.result.scoreC,
           };
-          const snapshot = h.snapshots?.snapshot;
-          const questions =
-            snapshot && typeof snapshot === 'object' && 'questions' in snapshot
-              ? snapshot.questions
-              : undefined;
           return {
             h,
-            meta: analyzeRiasec(h.result.topCode, scores, questions),
+            meta: analyzeRiasec(h.result.topCode, scores),
             scores,
           };
         });

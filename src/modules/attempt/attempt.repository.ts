@@ -27,6 +27,14 @@ export class AttemptRepository {
       },
     });
   }
+  /** The student's completed assessment (one per student; latest if legacy data has more). */
+  latestCompleted(userId: number) {
+    return this.prismaService.attempt.findFirst({
+      where: { userId, finishAt: { not: null }, result: { isNot: null } },
+      orderBy: [{ finishAt: 'desc' }, { id: 'desc' }],
+      select: { id: true, finishAt: true },
+    });
+  }
   async findById(attemptId: number) {
     return this.prismaService.attempt.findUnique({
       where: { id: attemptId },

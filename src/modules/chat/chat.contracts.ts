@@ -1,8 +1,5 @@
 import type { ResultService } from '../result';
 
-export const CHAT_PAGE_SIZE = 50;
-export type ChatCursor = { id: number; createdAt: Date };
-
 export interface ChatMessageInput {
   sessionId: number;
   content: string;
@@ -32,23 +29,23 @@ export type ChatEndEvent =
       message: string;
     };
 
-export interface ChatProfile {
-  career_context?: unknown;
-}
+/** AI-Service no longer reads the profile; an empty object keeps the frame shape. */
+export type ChatProfile = Record<string, never>;
 export interface ChatContext {
   profile_json: ChatProfile;
   test_json: Omit<
     Awaited<ReturnType<ResultService['getResultRanking']>>,
     'attemptId'
-  >;
+  > & { max_score: number };
 }
 export interface AiStreamInput {
   sessionId: number;
+  /** Student id: AI-Service keys the journey and chat history by `user-{userId}`. */
+  userId: number;
   turnId: string;
   message: string;
   profile_json: unknown;
   test_json: unknown;
-  history: unknown[];
   signal?: AbortSignal;
   onToken: (token: string) => void;
 }

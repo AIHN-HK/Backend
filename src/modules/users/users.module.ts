@@ -4,6 +4,7 @@ import { UsersService } from './users.service';
 import { UsersRepository } from './users.repository';
 import { AttemptModule } from '../attempt';
 import { TopcodeModule } from '../topcode';
+import { JourneyModule } from '../journey';
 import { resolve } from 'node:path';
 import { AvatarController } from './avatar.controller';
 import { AVATAR_DIRECTORY, AvatarService } from './avatar.service';
@@ -20,6 +21,6 @@ import { AVATAR_DIRECTORY, AvatarService } from './avatar.service';
     },
   ],
   exports: [UsersRepository],
-  imports: [AttemptModule, TopcodeModule],
+  imports: [AttemptModule, TopcodeModule, JourneyModule],
 })
 export class UsersModule {}

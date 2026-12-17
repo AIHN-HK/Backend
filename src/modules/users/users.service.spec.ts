@@ -104,4 +104,37 @@ describe('personal profiles', () => {
     expect(removedAvatars).toEqual([3]);
     expect(users.has(3)).toBe(false);
   });
+  it('erases the AI journey before account data, and keeps the account if AI-Service refuses', async () => {
+    const hashed = await bcrypt.hash('CorrectPass123!', 4);
+    users.set(4, { ...makeUser(4), password: hashed });
+    const order: string[] = [];
+    let aiDown = true;
+    const repository = {
+      findById: async (id: number) => users.get(id) ?? null,
+      deleteAccountData: async () => {
+        order.push('db');
+        return { deleted: true, attemptsRemoved: 1 };
+      },
+    } as unknown as UsersRepository;
+    const journey = {
+      isConfigured: () => true,
+      deleteStudent: async (id: number) => {
+        order.push(`ai:${id}`);
+        if (aiDown) throw new Error('AI_UNAVAILABLE');
+      },
+    };
+    const deleteService = new (UsersService as any)(
+      repository,
+      undefined,
+      undefined,
+      journey,
+    );
+    await expect(
+      deleteService.deleteAccount(4, 'CorrectPass123!'),
+    ).rejects.toThrow('AI_UNAVAILABLE');
+    expect(order).toEqual(['ai:4']);
+    aiDown = false;
+    await deleteService.deleteAccount(4, 'CorrectPass123!');
+    expect(order).toEqual(['ai:4', 'ai:4', 'db']);
+  });
 });

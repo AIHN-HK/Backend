@@ -5,10 +5,15 @@ import {
   Injectable,
 } from '@nestjs/common';
 import { Prisma, type Question } from '@prisma/client';
-import { SubmitAnswerDto, SubmitAnswerDtoV2 } from './dto/create_answer.dto';
+import { SubmitAnswerDto } from './dto/create_answer.dto';
 import { AnswerRepository } from './answer.repository';
 import { AttemptRepository } from '../attempt';
-import { RIASEC_KEYS, rankScores, ScoreCalculatorService } from '../assessment';
+import {
+  RIASEC_KEYS,
+  rankScores,
+  SCORE_SCALE,
+  ScoreCalculatorService,
+} from '../assessment';
 import type { RiasecCode } from '../assessment';
 import { PriorityRepository } from '../priority';
 import { AnswerSubmitLockService } from './answer-submit-lock.service';
@@ -43,32 +48,13 @@ export class AnswerService {
       .join('');
   }
 
-  async createAnswer(dto: SubmitAnswerDto, userId: number) {
-    if (dto.answers.some((answer) => ![0, 1].includes(answer.answerValue))) {
-      throw new BadRequestException({
-        code: 'BINARY_ANSWERS_REQUIRED',
-        message: 'Use answerValue 0/1 or submit-v2 with boolean check.',
-      });
-    }
-    return this.createAnswerV2(
-      {
-        attemptId: dto.attemptId,
-        answers: dto.answers.map((answer) => ({
-          questionId: answer.questionId,
-          check: answer.answerValue === 1,
-        })),
-      },
-      userId,
-    );
-  }
-
-  async createAnswerV2(dto: SubmitAnswerDtoV2, userId: number) {
+  async submitAnswers(dto: SubmitAnswerDto, userId: number) {
     return this.answerSubmitLockService.withAttemptLock(dto.attemptId, () =>
       this.submit(dto, userId),
     );
   }
 
-  private async submit(dto: SubmitAnswerDtoV2, userId: number) {
+  private async submit(dto: SubmitAnswerDto, userId: number) {
     const attempt = await this.attemptRepository.findByIdAndUser(
       dto.attemptId,
       userId,
@@ -90,8 +76,18 @@ export class AnswerService {
     if (new Set(ids).size !== ids.length) {
       throw new BadRequestException('Duplicate question IDs');
     }
-    if (dto.answers.some((answer) => typeof answer.check !== 'boolean')) {
-      throw new BadRequestException('check must be a boolean');
+    if (
+      dto.answers.some(
+        (answer) =>
+          answer.value !== null &&
+          !(
+            Number.isInteger(answer.value) &&
+            answer.value >= 0 &&
+            answer.value <= 4
+          ),
+      )
+    ) {
+      throw new BadRequestException('value must be 0–4 or null');
     }
     if (
       !Array.isArray(attempt.questionSet) ||
@@ -105,15 +101,17 @@ export class AnswerService {
     const byId = new Map(questions.map((question) => [question.id, question]));
     if (ids.some((id) => !byId.has(id)))
       throw new BadRequestException('Invalid question IDs');
-    if (!dto.answers.some((answer) => answer.check)) {
-      throw new BadRequestException('At least one answer must be checked');
+    if (dto.answers.every((answer) => answer.value === null)) {
+      throw new BadRequestException({
+        code: 'ALL_ANSWERS_UNKNOWN',
+        message: 'At least one answer must be other than "Không rõ".',
+      });
     }
-    const { score } = this.scoreCalculatorService.calculateScores(
-      dto.answers
-        .filter((answer) => answer.check)
-        .map((answer) => ({
-          type: byId.get(answer.questionId).type as RiasecCode,
-        })),
+    const { score, answered } = this.scoreCalculatorService.calculateScores(
+      dto.answers.map((answer) => ({
+        type: byId.get(answer.questionId).type as RiasecCode,
+        value: answer.value,
+      })),
     );
     const topCode = await this.findTopCode(score, 3, attempt.priorityOrder);
     const result = {
@@ -127,7 +125,7 @@ export class AnswerService {
     };
     const snapshotQuestions = dto.answers.map((answer) => ({
       ...byId.get(answer.questionId),
-      answerValue: answer.check ? 1 : 0,
+      answerValue: answer.value,
     }));
     await this.answerRepository.submitAnswerTransaction({
       attemptId: dto.attemptId,
@@ -135,16 +133,19 @@ export class AnswerService {
       answers: dto.answers.map((answer) => ({
         attemptId: dto.attemptId,
         questionId: answer.questionId,
-        answerValue: answer.check ? 1 : 0,
+        answerValue: answer.value,
       })),
       resultData: { ...result, attempt: { connect: { id: dto.attemptId } } },
       snapshot: {
+        scale: 'likert5',
+        maxScore: SCORE_SCALE,
         result,
+        answered,
         questions: snapshotQuestions,
         priorityOrder: attempt.priorityOrder ?? null,
-      } as Prisma.InputJsonValue,
+      } as unknown as Prisma.InputJsonValue,
       completedAt: new Date(),
     });
-    return { attemptId: dto.attemptId, score, topCode };
+    return { attemptId: dto.attemptId, score, maxScore: SCORE_SCALE, topCode };
   }
 }

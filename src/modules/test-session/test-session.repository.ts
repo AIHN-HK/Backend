@@ -1,8 +1,19 @@
 import { ConflictException, Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from 'src/core/database/prisma.service';
-import { assertReadyQuestionBank } from '../assessment';
+import {
+  ASSESSMENT_ALREADY_COMPLETED,
+  assertReadyQuestionBank,
+} from '../assessment';
 import { recordAdminAudit } from '../audit';
+
+const attemptSelect = {
+  id: true,
+  userId: true,
+  totalQuestions: true,
+  createdAt: true,
+  finishAt: true,
+} as const;
 
 @Injectable()
 export class SessionRepository {
@@ -12,6 +23,15 @@ export class SessionRepository {
     try {
       return await this.prisma.$transaction(
         async (tx) => {
+          // One assessment per student: resume an open draft, refuse a second result.
+          const existing = await tx.attempt.findMany({
+            where: { userId: id },
+            orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+            select: attemptSelect,
+          });
+          if (existing.some((attempt) => attempt.finishAt))
+            throw new ConflictException(ASSESSMENT_ALREADY_COMPLETED);
+          if (existing.length) return existing[0];
           const questions = await tx.question.findMany({
             where: { retiredAt: null },
             orderBy: { id: 'asc' },
@@ -29,13 +49,7 @@ export class SessionRepository {
               questionSet: questions,
               priorityOrder: priorities.map(({ type }) => type).join(''),
             },
-            select: {
-              id: true,
-              userId: true,
-              totalQuestions: true,
-              createdAt: true,
-              finishAt: true,
-            },
+            select: attemptSelect,
           });
         },
         { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
@@ -76,6 +90,28 @@ export class SessionRepository {
         attempt,
         null,
       );
+    });
+  }
+
+  /** "Làm lại từ đầu": remove the student's assessment and chats (journey is deleted at AI-Service first). */
+  async removeAllForUser(userId: number) {
+    return this.prisma.$transaction(async (tx) => {
+      const attempts = await tx.attempt.findMany({
+        where: { userId },
+        select: { id: true },
+      });
+      const attemptIds = attempts.map((attempt) => attempt.id);
+      await tx.chatSession.deleteMany({ where: { userId } });
+      await tx.recommendationRun.deleteMany({ where: { userId } });
+      await tx.guestAssessmentClaim.deleteMany({ where: { userId } });
+      if (attemptIds.length) {
+        const where = { attemptId: { in: attemptIds } };
+        await tx.answer.deleteMany({ where });
+        await tx.result.deleteMany({ where });
+        await tx.snapShot.deleteMany({ where });
+        await tx.attempt.deleteMany({ where: { id: { in: attemptIds } } });
+      }
+      return { attemptsRemoved: attemptIds.length };
     });
   }
 }

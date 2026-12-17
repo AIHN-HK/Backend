@@ -1,161 +1,119 @@
 import { ChatService } from './chat.service';
-import { ChatRepository } from './chat.repository';
-import { ChatContextBuilder } from './chat-context.builder';
 
-describe('chat persistence and checkpoint', () => {
-  function setup(
-    outcome: 'completed' | 'cancelled' | 'failed' = 'completed',
-    failSave = false,
-  ) {
-    let rows: any[] = [
-      { id: 1, sessionId: 9, role: 'user', content: 'previous', checkpoint: 0 },
-    ];
-    const client = (list: any[]) => ({
-      chatMessage: {
-        create: async ({ data }: any) => {
-          if (failSave && data.role === 'assistant')
-            throw new Error('DB write failed');
-          const row = { ...data, id: list.length + 1, checkpoint: 0 };
-          list.push(row);
-          return row;
-        },
-        findMany: async () =>
-          list.filter((row) => row.checkpoint === 0).map((row) => ({ ...row })),
-        updateMany: async ({ where }: any) => {
-          list
-            .filter((row) => where.id.in.includes(row.id))
-            .forEach((row) => (row.checkpoint = 1));
-        },
-      },
-    });
-    const prisma: any = {
-      ...client(rows),
-      chatSession: {
-        findUnique: async () => ({ userId: 1, attemptId: 2 }),
-        updateMany: async () => {},
-      },
-      result: { findUnique: async () => ({ attemptId: 2 }) },
-      user: {
-        findUnique: async () => ({
-          fullname: 'Current',
-          yob: new Date('2009-01-01'),
-          address: 'Current address',
-        }),
-      },
-      $transaction: async (callback: any) => {
-        const next = structuredClone(rows);
-        await callback(client(next));
-        rows = next;
-      },
+describe('chat turn relay (AI-Service stores the conversation)', () => {
+  const context = {
+    profile_json: {},
+    test_json: { top3: ['S', 'A', 'E'], max_score: 100 },
+  };
+  function setup(outcome: 'completed' | 'cancelled' | 'failed' = 'completed') {
+    const repository = {
+      findSession: jest.fn(async (id: number) =>
+        id === 9 ? { id: 9, userId: 1 } : null,
+      ),
     };
-    const ai: any = {
-      streamAsk: jest.fn(async (input) => {
+    const ai = {
+      streamAsk: jest.fn(async (input: any) => {
+        input.onToken('Xin chào');
         if (outcome === 'failed') throw new Error('AI failed');
-        input.onToken('answer');
-        rows.push({
-          id: 99,
-          sessionId: 9,
-          role: 'user',
-          content: 'arrived later',
-          checkpoint: 0,
-        });
         return outcome;
       }),
     };
-    const repository = new ChatRepository(prisma);
+    const builder = { build: jest.fn(async () => context) };
+    const journey = { forStudent: jest.fn() };
     const service = new ChatService(
-      repository,
-      ai,
-      new ChatContextBuilder(repository, {
-        getResultRanking: async () => ({ attemptId: 2 }),
-      } as any),
+      repository as any,
+      ai as any,
+      builder as any,
+      journey as any,
     );
-    const end = jest.fn();
-    const run = () =>
+    const onToken = jest.fn();
+    const onEnd = jest.fn();
+    const run = (userId = 1) =>
       service.handleUserMessageStream({
         sessionId: 9,
-        content: 'new',
-        onToken: () => {},
-        onEnd: end,
-        userId: 1,
+        content: 'Em thích vẽ',
+        userId,
         turnId: 'a',
+        onToken,
+        onEnd,
       });
-    return { run, rows: () => rows, ai, end, service };
+    return { service, ai, builder, journey, run, onToken, onEnd };
   }
 
-  it('saves assistant and acknowledges only the history sent to AI', async () => {
+  it('sends the student id and Holland result, relays tokens, writes nothing', async () => {
     const fixture = setup();
     await expect(fixture.run()).resolves.toBe('completed');
-    expect(
-      fixture.rows().filter((row) => row.role === 'assistant'),
-    ).toHaveLength(1);
-    expect(fixture.rows().find((row) => row.id === 1).checkpoint).toBe(1);
-    expect(fixture.rows().find((row) => row.id === 99).checkpoint).toBe(0);
-    expect(fixture.end).toHaveBeenCalledTimes(1);
+    const sent = fixture.ai.streamAsk.mock.calls[0][0];
+    expect(sent).toMatchObject({
+      sessionId: 9,
+      userId: 1,
+      turnId: 'a',
+      message: 'Em thích vẽ',
+      ...context,
+    });
+    expect(sent).not.toHaveProperty('history');
+    expect(fixture.builder.build).toHaveBeenCalledWith(1);
+    expect(fixture.onToken).toHaveBeenCalledWith('Xin chào');
+    expect(fixture.onEnd).toHaveBeenCalledTimes(1);
   });
-  it.each(['failed', 'cancelled'] as const)(
-    'retains history when AI is %s',
+  it.each(['cancelled', 'failed'] as const)(
+    'does not report completion when AI is %s',
     async (outcome) => {
       const fixture = setup(outcome);
       if (outcome === 'failed')
         await expect(fixture.run()).rejects.toThrow('AI failed');
       else await expect(fixture.run()).resolves.toBe('cancelled');
-      expect(
-        fixture.rows().filter((row) => row.role === 'assistant'),
-      ).toHaveLength(0);
-      expect(fixture.rows().every((row) => row.checkpoint === 0)).toBe(true);
-      expect(fixture.end).not.toHaveBeenCalled();
+      expect(fixture.onEnd).not.toHaveBeenCalled();
     },
   );
-  it('rolls back checkpoint and rejects if assistant persistence fails', async () => {
-    const fixture = setup('completed', true);
-    await expect(fixture.run()).rejects.toThrow('DB write failed');
-    expect(fixture.rows().every((row) => row.checkpoint === 0)).toBe(true);
-    expect(fixture.end).not.toHaveBeenCalled();
-  });
-  it('checks the queued owner before writing or contacting AI', async () => {
+  it('checks the queued owner before contacting AI', async () => {
     const fixture = setup();
-    await expect(
-      fixture.service.handleUserMessageStream({
-        sessionId: 9,
-        content: 'private',
-        userId: 8,
-        turnId: 'a',
-        onToken: () => {},
-        onEnd: () => {},
-      }),
-    ).rejects.toMatchObject({ status: 403 });
-    expect(fixture.rows()).toHaveLength(1);
+    await expect(fixture.run(8)).rejects.toMatchObject({ status: 403 });
+    expect(fixture.builder.build).not.toHaveBeenCalled();
     expect(fixture.ai.streamAsk).not.toHaveBeenCalled();
   });
-  it('deletes owned session and enforces retention purge cutoff', async () => {
-    const deleteSession = jest.fn(async () => ({ id: 9 }));
-    const purgeExpiredSessions = jest.fn(async () => ({ count: 2 }));
-    const prisma: any = {
-      chatSession: {
-        findUnique: async () => ({ userId: 1, attemptId: 2 }),
-        delete: deleteSession,
-        deleteMany: purgeExpiredSessions,
+
+  it('maps AI-Service history to the shape the current Frontend reads', async () => {
+    const fixture = setup();
+    fixture.journey.forStudent.mockResolvedValue([
+      { role: 'student', content: 'alo', created_at: '2026-12-16T08:00:00' },
+      {
+        role: 'agent',
+        content: 'Chào bạn',
+        created_at: '2026-12-16T08:00:05+07:00',
       },
-    };
-    const service = new ChatService(
-      new ChatRepository(prisma),
-      {} as any,
-      {} as any,
+      {
+        role: 'system',
+        content: 'ignored',
+        created_at: '2026-12-16T08:00:06Z',
+      },
+    ]);
+    await expect(fixture.service.getLegacyMessages(9, 1)).resolves.toEqual([
+      {
+        id: 1,
+        sessionId: 9,
+        role: 'user',
+        content: 'alo',
+        createdAt: '2026-12-16T08:00:00.000Z',
+      },
+      {
+        id: 2,
+        sessionId: 9,
+        role: 'assistant',
+        content: 'Chào bạn',
+        createdAt: '2026-12-16T01:00:05.000Z',
+      },
+    ]);
+    expect(fixture.journey.forStudent).toHaveBeenCalledWith(1, {
+      path: '/messages',
+      query: { limit: 200 },
+    });
+  });
+  it("refuses another student's chat before calling AI-Service", async () => {
+    const fixture = setup();
+    await expect(fixture.service.getLegacyMessages(9, 2)).rejects.toMatchObject(
+      { status: 403 },
     );
-    await expect(service.deleteSession(9, 2)).rejects.toMatchObject({
-      status: 403,
-    });
-    expect(deleteSession).not.toHaveBeenCalled();
-    await expect(service.deleteSession(9, 1)).resolves.toEqual({
-      deleted: true,
-      sessionId: 9,
-    });
-    expect(deleteSession).toHaveBeenCalledWith({
-      where: { id: 9 },
-      select: { id: true },
-    });
-    await expect(service.purgeExpiredSessions(30)).resolves.toBe(2);
-    expect(purgeExpiredSessions).toHaveBeenCalledTimes(1);
+    expect(fixture.journey.forStudent).not.toHaveBeenCalled();
   });
 });
