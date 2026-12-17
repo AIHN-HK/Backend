@@ -47,9 +47,18 @@ export const configValidationSchema = Joi.object({
     .uri({ scheme: ['http', 'https'] })
     .optional(),
   AI_HTTP_TIMEOUT_MS: Joi.number().integer().min(100).default(10000),
+  // ETL-Service REST (knowledge CMS); server-side only.
+  ETL_HTTP_URL: Joi.string()
+    .empty('')
+    .uri({ scheme: ['http', 'https'] })
+    .optional(),
   INTERNAL_API_KEY: Joi.string()
     .empty('')
     .when('AI_HTTP_URL', {
+      is: Joi.exist(),
+      then: Joi.when('NODE_ENV', { is: 'production', then: Joi.required() }),
+    })
+    .when('ETL_HTTP_URL', {
       is: Joi.exist(),
       then: Joi.when('NODE_ENV', { is: 'production', then: Joi.required() }),
     }),

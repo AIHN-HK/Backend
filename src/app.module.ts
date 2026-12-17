@@ -30,6 +30,7 @@ import { EventEmitterModule } from '@nestjs/event-emitter';
 import { CareerModule } from './modules/career';
 import { AdminModule } from './modules/admin';
 import { JourneyModule } from './modules/journey';
+import { KnowledgeModule } from './modules/knowledge';
 @Module({
   imports: [
     ThrottlerModule.forRoot([
@@ -53,6 +54,7 @@ import { JourneyModule } from './modules/journey';
     ResultModule,
     ChatModule,
     JourneyModule,
+    KnowledgeModule,
     TopcodeModule,
     PriorityModule,
     RedisModule,
