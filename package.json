@@ -32,7 +32,6 @@
     "test:cov": "jest --coverage",
     "test:debug": "node --inspect-brk -r tsconfig-paths/register -r ts-node/register node_modules/.bin/jest --runInBand",
     "test:e2e": "pnpm run build && jest --config ./test/jest-e2e.json --runInBand",
-    "test:docker:local": "ts-node -r tsconfig-paths/register test/docker-runtime-smoke.ts",
     "admin:bootstrap": "ts-node -r dotenv/config scripts/bootstrap-admin.ts",
     "test:auth": "jest --config test/jest-auth.json --runInBand",
     "test:admin": "jest --config test/jest-admin.json --runInBand",

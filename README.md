@@ -117,17 +117,14 @@ Lượt gợi ý mới xếp tối đa 10 nghề theo độ tương đồng RIAS
 
 Ứng dụng lưu ảnh đại diện trong `storage/avatars`. Khi chạy container, mount `/app/storage` bền vững và cấp quyền ghi cho UID 1001. Sao lưu ảnh nghề cùng PostgreSQL để giữ liên kết tới ảnh đã lưu. Xem [cấu hình mẫu](.env.example) và [schema kiểm tra cấu hình](src/core/config/config.validation.ts).
 
-## Kiểm thử và triển khai
+## Kiểm thử
 
 ```sh
 pnpm run check
 pnpm run test:e2e
-bash test/deploy-vps.test.sh
 ```
 
-`check` chạy typecheck, lint, kiểm tra kiến trúc, unit test và build. `test:e2e` cần PostgreSQL local với quyền `CREATEDB` và `redis-server`. Fixture tạo database UUID và Redis riêng. Lệnh kiểm tra deploy dùng Docker giả lập.
-
-Script triển khai Docker trên VPS (`.github/scripts/deploy-vps.sh`) dùng digest của image, chạy migrate kèm `--init` cho DB mới, xác minh revision qua `/health/ready` và kiểm tra dữ liệu bộ đề/nghề. Đặt `PUBLIC_API_ORIGIN` để kiểm tra thêm qua proxy HTTPS. Sau khi đã thử migration, kiểm tra tương thích DB trước khi khởi động image cũ. Key nhà cung cấp AI được cấu hình tại bridge.
+`check` chạy typecheck, lint, kiểm tra kiến trúc, unit test và build. `test:e2e` cần PostgreSQL local với quyền `CREATEDB` và `redis-server`. Fixture tạo database UUID và Redis riêng.
 
 Mã nguồn tổ chức trong `src/core/` và `src/modules/`. Schema và migration nằm ở `prisma/`. Dữ liệu tham chiếu nằm ở `data/`.
 
