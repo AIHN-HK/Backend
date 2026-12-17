@@ -184,6 +184,18 @@ describe('chat turn coordination at the gateway', () => {
       turnId: 'a',
       status: 'completed',
     });
+    fixture.gateway.handleChatTool({
+      sessionId: 9,
+      turnId: 'a',
+      tool: 'search_web',
+    });
+    expect(fixture.emit).not.toHaveBeenCalledWith(
+      'answer_tool',
+      expect.anything(),
+    );
+    const tool = { sessionId: 9, turnId: 'b', tool: 'search_web' };
+    fixture.gateway.handleChatTool(tool);
+    expect(fixture.emit).toHaveBeenCalledWith('answer_tool', tool);
     fixture.gateway.handleChatToken({
       sessionId: 9,
       turnId: 'b',

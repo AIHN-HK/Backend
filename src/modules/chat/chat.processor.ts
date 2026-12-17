@@ -66,6 +66,10 @@ export class ChatProcessor implements OnModuleDestroy {
                 token,
               });
           },
+          onTool: (tool) => {
+            if (!controller.signal.aborted)
+              this.eventEmitter.emit('chat.tool', { sessionId, turnId, tool });
+          },
           onEnd: () => {},
         });
         if (controller.signal.reason instanceof AiStreamError)

@@ -45,8 +45,16 @@ export class ChatService {
   async handleUserMessageStream(
     input: ChatTurnInput,
   ): Promise<AiStreamOutcome> {
-    const { sessionId, content, userId, turnId, signal, onToken, onEnd } =
-      input;
+    const {
+      sessionId,
+      content,
+      userId,
+      turnId,
+      signal,
+      onToken,
+      onTool,
+      onEnd,
+    } = input;
     await this.assertSessionOwner(sessionId, userId);
     if (signal?.aborted) return 'cancelled';
     const context = await this.context.build(userId);
@@ -59,6 +67,7 @@ export class ChatService {
       message: content,
       ...context,
       onToken,
+      onTool,
     });
     if (outcome === 'cancelled' || signal?.aborted) return 'cancelled';
     onEnd();
