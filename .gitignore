@@ -32,7 +32,6 @@ Thumbs.db
 .idea/
 .vscode/*
 !.vscode/settings.json
-!.vscode/setting.json
 !.vscode/extensions.json
 
 # Caches & build info
