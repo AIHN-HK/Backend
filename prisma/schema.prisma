@@ -21,7 +21,7 @@ model User {
   gender        String?
   class         Int?
   attempts      Attempt[]
-  chatSessions  ChatSession[]
+  chatSession   ChatSession?
   refreshTokens RefreshToken[]
   careerProfile CareerProfile?
   recommendations RecommendationRun[]
@@ -121,7 +121,7 @@ model Result {
 
 model ChatSession {
   id        Int               @id @default(autoincrement())
-  userId    Int
+  userId    Int               @unique
   socketId  String
   status    ChatSessionStatus @default(ACTIVE)
   createdAt DateTime          @default(now())

@@ -4,6 +4,7 @@ import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { Reflector } from '@nestjs/core';
 import request = require('supertest');
+import { AuthAccessService } from '../src/modules/auth/auth-access.service';
 import { JwtStrategy } from '../src/modules/auth/strategies/jwt.strategy';
 import { JwtAuthGuard } from '../src/core/guards/jwt-auth.guard';
 import { RolesGuard } from '../src/core/guards/roles.guard';
@@ -39,6 +40,10 @@ describe('real JWT and RBAC on existing routes', () => {
       ],
       providers: [
         JwtStrategy,
+        {
+          provide: AuthAccessService,
+          useValue: { assertActive: jest.fn(async () => {}) },
+        },
         { provide: ConfigService, useValue: { get: () => 'w02-test-only' } },
         {
           provide: UsersRepository,

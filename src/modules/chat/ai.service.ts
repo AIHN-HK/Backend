@@ -7,10 +7,14 @@ import { AiStreamInput, AiStreamOutcome, isRecord } from './chat.contracts';
 export { AiStreamError } from './chat.errors';
 export type { AiStreamInput, AiStreamOutcome } from './chat.contracts';
 export const AI_SOCKET_FACTORY = 'AI_SOCKET_FACTORY';
-export type AiSocketFactory = (url: string) => WebSocket;
+export type AiSocketFactory = (
+  url: string,
+  options: WebSocket.ClientOptions,
+) => WebSocket;
 
 @Injectable()
 export class AiService implements OnModuleDestroy {
+  // Process-local cancellation; deploy with a single BE worker (no distributed socket/event routing).
   private readonly active = new Map<
     number,
     { turnId: string; cancel: () => void }
@@ -80,9 +84,14 @@ export class AiService implements OnModuleDestroy {
         return;
       }
       try {
+        const key = this.config.get<string>('INTERNAL_API_KEY');
+        const options: WebSocket.ClientOptions = {
+          maxPayload: 1024 * 1024,
+          ...(key ? { headers: { 'x-internal-key': key } } : {}),
+        };
         socket = this.factory
-          ? this.factory(url.toString())
-          : new WebSocket(url, { maxPayload: 1024 * 1024 });
+          ? this.factory(url.toString(), options)
+          : new WebSocket(url, options);
       } catch {
         fail('AI_CONNECTION_FAILED', 'AI connection failed.');
         return;
@@ -103,7 +112,7 @@ export class AiService implements OnModuleDestroy {
           socket.send(
             JSON.stringify({
               sessionId: data.sessionId,
-              user_id: data.userId,
+              user_id: String(data.userId),
               message: data.message,
               profile_json: data.profile_json,
               test_json: data.test_json,
@@ -124,13 +133,29 @@ export class AiService implements OnModuleDestroy {
           if (
             !isRecord(payload) ||
             typeof payload.type !== 'string' ||
-            !['start', 'token', 'end', 'error'].includes(payload.type)
+            ![
+              'start',
+              'token',
+              'end',
+              'error',
+              'cancelled',
+              'tool_start',
+              'queued',
+            ].includes(payload.type)
           ) {
             fail('AI_PROTOCOL_ERROR', 'AI returned an invalid frame.');
             return;
           }
           resetIdle();
-          if (payload.type === 'token') {
+          if (payload.type === 'cancelled') {
+            cancel();
+          } else if (
+            payload.type === 'tool_start' ||
+            payload.type === 'queued'
+          ) {
+            // Ignore legacy raw tool frames; never forward their input.
+            return;
+          } else if (payload.type === 'token') {
             if (typeof payload.content !== 'string') {
               fail('AI_PROTOCOL_ERROR', 'AI returned an invalid token.');
               return;

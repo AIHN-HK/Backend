@@ -10,7 +10,7 @@ export interface KnowledgeRequest {
   /** Sent as JSON. */
   body?: unknown;
   /** Sent as is, without buffering it here. */
-  stream?: { source: Readable; contentType: string };
+  stream?: { source: Readable; contentType: string; maxBytes: number };
   timeoutMs?: number;
 }
 export const KNOWLEDGE_UNAVAILABLE = {
@@ -51,16 +51,36 @@ export class KnowledgeClient {
         url.searchParams.set(name, value);
 
     const headers: Record<string, string> = {};
-    const key = this.config.get<string>('INTERNAL_API_KEY');
+    const key = this.config.get<string>('ETL_INTERNAL_API_KEY');
     if (key) headers['x-internal-key'] = key;
     const init: RequestInit & { duplex?: 'half' } = {
       method: req.method ?? 'GET',
       headers,
       signal: AbortSignal.timeout(req.timeoutMs ?? DEFAULT_TIMEOUT_MS),
     };
+    let oversized = false;
     if (req.stream) {
+      const { source, maxBytes } = req.stream;
+      async function* bounded() {
+        let bytes = 0;
+        // Preserve the incoming HTTP socket so Nest can send the 413 response.
+        for await (const chunk of source.iterator({ destroyOnReturn: false })) {
+          bytes += Buffer.byteLength(chunk);
+          if (bytes > maxBytes) {
+            oversized = true;
+            throw new Error('Upload limit exceeded');
+          }
+          yield chunk;
+        }
+      }
       headers['content-type'] = req.stream.contentType;
-      init.body = Readable.toWeb(req.stream.source) as ReadableStream;
+      const boundedSource = Readable.from(bounded(), { objectMode: false });
+      init.body = Readable.toWeb(boundedSource, {
+        strategy: {
+          highWaterMark: boundedSource.readableHighWaterMark,
+          size: (chunk: Buffer) => chunk.byteLength,
+        },
+      }) as ReadableStream;
       init.duplex = 'half';
     } else if (req.body !== undefined) {
       headers['content-type'] = 'application/json';
@@ -71,11 +91,13 @@ export class KnowledgeClient {
     try {
       response = await fetch(url, init);
     } catch (error) {
+      if (oversized) throw this.uploadTooLarge();
       throw this.unavailable('knowledge.request.failed', {
         method: init.method,
         reason: error instanceof Error ? error.name : 'UnknownError',
       });
     }
+    if (oversized) throw this.uploadTooLarge();
     if (response.ok) return response;
 
     const payload: unknown = await response.json().catch(() => undefined);
@@ -110,6 +132,16 @@ export class KnowledgeClient {
         status: response.status,
       });
     }
+  }
+
+  private uploadTooLarge() {
+    return new HttpException(
+      {
+        code: 'DOCUMENT_TOO_LARGE',
+        message: 'File vượt quá dung lượng cho phép.',
+      },
+      HttpStatus.PAYLOAD_TOO_LARGE,
+    );
   }
 
   private unavailable(event: string, details: Record<string, unknown>) {

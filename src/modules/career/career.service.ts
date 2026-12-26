@@ -239,10 +239,32 @@ export class CareerService {
       C: attempt.result.scoreC,
     };
     const normalized = normalizeSnapshot(attempt.snapshots?.snapshot, scores);
-    if (!normalized)
+    if (!normalized) {
+      const snapshot = attempt.snapshots?.snapshot as {
+        scale?: unknown;
+        questions?: { type?: unknown; answerValue?: unknown }[];
+      } | null;
+      const questions = snapshot?.questions;
+      if (snapshot?.scale === 'likert5' && Array.isArray(questions)) {
+        const missing = codes.filter(
+          (code) =>
+            !questions.some(
+              (row) =>
+                row?.type === code &&
+                [0, 1, 2, 3, 4].includes(row.answerValue as number),
+            ),
+        );
+        if (missing.length)
+          throw new BadRequestException({
+            code: 'ASSESSMENT_GROUPS_UNANSWERED',
+            message: `Recommendation requires at least one scored answer in each RIASEC group. Missing groups: ${missing.join(', ')}.`,
+            groups: missing,
+          });
+      }
       throw new BadRequestException(
-        'Comparable binary snapshot required; complete a current assessment',
+        'Comparable assessment snapshot required for recommendation',
       );
+    }
     if (!careers.length)
       throw new BadRequestException('Career dataset has not been imported');
     const data = profileData(profile);

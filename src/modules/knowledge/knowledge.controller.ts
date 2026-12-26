@@ -90,7 +90,7 @@ export class KnowledgeController {
     const created = await this.knowledge.request({
       method: 'POST',
       path: '/documents',
-      stream: { source: request, contentType },
+      stream: { source: request, contentType, maxBytes: MAX_UPLOAD_BYTES },
       timeoutMs: TRANSFER_TIMEOUT_MS,
     });
     this.record(actorId, 'upload', (created as { id?: string })?.id);

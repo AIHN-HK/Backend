@@ -2,7 +2,7 @@ import * as Joi from 'joi';
 
 export const configValidationSchema = Joi.object({
   NODE_ENV: Joi.string()
-    .valid('development', 'staging', 'production')
+    .valid('development', 'test', 'staging', 'production')
     .default('development'),
   PORT: Joi.number().default(3000),
   API_VERSION: Joi.string().default('v1'),
@@ -12,7 +12,10 @@ export const configValidationSchema = Joi.object({
     .optional(),
   DATABASE_URL: Joi.string().required(),
   JWT_ACCESS_SECRET: Joi.string()
-    .when('NODE_ENV', { is: 'production', then: Joi.string().min(32) })
+    .when('NODE_ENV', {
+      not: Joi.valid('development', 'test'),
+      then: Joi.string().min(32),
+    })
     .required(),
   OTP_HASH_SECRET: Joi.string()
     .empty('')
@@ -20,12 +23,19 @@ export const configValidationSchema = Joi.object({
     .optional(),
   JWT_REFRESH_SECRET: Joi.string()
     .when('NODE_ENV', {
-      is: 'production',
+      not: Joi.valid('development', 'test'),
       then: Joi.string().min(32).invalid(Joi.ref('JWT_ACCESS_SECRET')),
     })
     .required(),
   JWT_ACCESS_EXPIRATION: Joi.string()
     .pattern(/^[1-9]\d{0,5}[smhd]$/)
+    .custom((value: string, helpers) => {
+      const amount = Number(value.slice(0, -1));
+      const seconds =
+        amount *
+        ({ s: 1, m: 60, h: 3600, d: 86400 }[value.slice(-1)] ?? Infinity);
+      return seconds <= 3600 ? value : helpers.error('any.invalid');
+    })
     .default('15m'),
   JWT_REFRESH_EXPIRATION: Joi.string()
     .pattern(/^[1-9]\d{0,5}[smhd]$/)
@@ -56,14 +66,32 @@ export const configValidationSchema = Joi.object({
     .empty('')
     .when('AI_HTTP_URL', {
       is: Joi.exist(),
-      then: Joi.when('NODE_ENV', { is: 'production', then: Joi.required() }),
+      then: Joi.when('NODE_ENV', {
+        is: Joi.valid('staging', 'production'),
+        then: Joi.required(),
+      }),
     })
+    .when('AI_WS_URL', {
+      is: Joi.exist(),
+      then: Joi.when('NODE_ENV', {
+        is: Joi.valid('staging', 'production'),
+        then: Joi.required(),
+      }),
+    }),
+  ETL_INTERNAL_API_KEY: Joi.string()
+    .empty('')
     .when('ETL_HTTP_URL', {
       is: Joi.exist(),
-      then: Joi.when('NODE_ENV', { is: 'production', then: Joi.required() }),
+      then: Joi.when('NODE_ENV', {
+        is: Joi.valid('staging', 'production'),
+        then: Joi.required(),
+      }),
     }),
   MAIL_FROM: Joi.string().email().empty('').optional(),
   SENDGRID_API_KEY: Joi.string().empty('').optional(),
+  // Local-dev opt-in only: reveal missing account on forgot-password OTP requests.
+  // Never enable in staging/production or when exposing localhost via a public tunnel.
+  RECOVERY_REVEAL_MISSING_ACCOUNT: Joi.boolean().default(false),
   CORS_ORIGINS: Joi.string().empty('').optional(),
   TRUST_PROXY_HOPS: Joi.number().integer().min(0).default(0),
   LOGIN_MAX_CONCURRENT: Joi.number().integer().min(1).default(20),

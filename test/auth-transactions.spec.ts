@@ -307,3 +307,16 @@ describe('atomic auth writes', () => {
     );
   });
 });
+
+it('rolls back password and refresh-token mutation when Redis revocation fails', async () => {
+  const d = database();
+  d.state().users.push({ id: 1, password: 'old-hash' });
+  const repo = new AuthRepository(d.db);
+  await expect(
+    repo.changePassword(1, 'new-hash', undefined, async () => {
+      throw new Error('Redis offline');
+    }),
+  ).rejects.toThrow('Redis offline');
+  expect(d.state().users[0].password).toBe('old-hash');
+  expect(d.state().tokens).toHaveLength(1);
+});

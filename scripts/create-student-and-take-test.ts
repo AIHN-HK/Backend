@@ -1,5 +1,6 @@
 import { PrismaClient } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
+import { randomUUID } from 'node:crypto';
 import { Gender } from '../src/modules/users/dto/update-user.dto';
 
 const API_BASE = process.env.API_BASE_URL || 'http://localhost:3000/api/v1';
@@ -17,8 +18,8 @@ interface StudentInfo {
 
 const defaultStudent: StudentInfo = {
   fullname: 'Nguyễn Minh Tuấn',
-  email: 'student.test@aihn.vn',
-  password: 'Student@123456',
+  email: `student.test.${randomUUID()}@example.test`,
+  password: randomUUID(),
   class: 12,
   yob: new Date('2008-04-15T00:00:00.000Z'),
   gender: Gender.MALE,
@@ -27,91 +28,53 @@ const defaultStudent: StudentInfo = {
 };
 
 async function main() {
-  const prisma = new PrismaClient();
+  // Fixture smoke script: never point this at a shared/production database.
+  // Dry-run does not construct a client or issue HTTP requests.
+  if (process.env.ALLOW_DESTRUCTIVE_TEST_SCRIPT !== '1') {
+    console.log(
+      'Dry run: would create a new isolated student and submit an assessment.',
+    );
+    return;
+  }
+  const dbUrl = new URL(process.env.DATABASE_URL ?? '');
+  const apiUrl = new URL(API_BASE);
+  const loopback = ['localhost', '127.0.0.1', '[::1]'];
+  if (
+    process.env.NODE_ENV !== 'test' ||
+    !['postgresql:', 'postgres:'].includes(dbUrl.protocol) ||
+    !loopback.includes(dbUrl.hostname) ||
+    dbUrl.searchParams.has('host') ||
+    !['http:', 'https:'].includes(apiUrl.protocol) ||
+    !loopback.includes(apiUrl.hostname)
+  ) {
+    throw new Error(
+      'Fixture requires NODE_ENV=test and explicit loopback DB/API URLs.',
+    );
+  }
+  const prisma = new PrismaClient({ datasourceUrl: dbUrl.toString() });
 
   try {
     console.log('====================================================');
     console.log('🚀 BẮT ĐẦU: TẠO USER HỌC SINH VÀ LÀM BÀI TEST HOLLAND');
     console.log('====================================================\n');
 
-    // 1. Tạo hoặc cập nhật User học sinh
+    // Create a fresh fixture each run; never overwrite or delete existing accounts.
+    // Fixtures remain in the isolated test database for inspection.
     console.log(`1. Khởi tạo tài khoản học sinh: ${defaultStudent.email}...`);
     const hashedPassword = await bcrypt.hash(defaultStudent.password, 10);
-
-    let user = await prisma.user.findUnique({
-      where: { email: defaultStudent.email },
+    const user = await prisma.user.create({
+      data: { ...defaultStudent, password: hashedPassword, role: 'USER' },
     });
-
-    if (user) {
-      console.log(`- Tài khoản ${defaultStudent.email} đã tồn tại (ID=${user.id}). Dọn dẹp dữ liệu cũ để làm mới...`);
-      // Dọn dẹp dữ liệu cũ của user này
-      const attempts = await prisma.attempt.findMany({
-        where: { userId: user.id },
-        select: { id: true },
-      });
-      const attemptIds = attempts.map((a) => a.id);
-
-      if (attemptIds.length > 0) {
-        await prisma.chatMessage.deleteMany({
-          where: { session: { attemptId: { in: attemptIds } } },
-        });
-        await prisma.chatSession.deleteMany({
-          where: { attemptId: { in: attemptIds } },
-        });
-        await prisma.answer.deleteMany({
-          where: { attemptId: { in: attemptIds } },
-        });
-        await prisma.result.deleteMany({
-          where: { attemptId: { in: attemptIds } },
-        });
-        await prisma.snapShot.deleteMany({
-          where: { attemptId: { in: attemptIds } },
-        });
-        await prisma.attempt.deleteMany({
-          where: { id: { in: attemptIds } },
-        });
-      }
-      await prisma.refreshToken.deleteMany({ where: { userId: user.id } });
-
-      user = await prisma.user.update({
-        where: { id: user.id },
-        data: {
-          fullname: defaultStudent.fullname,
-          password: hashedPassword,
-          class: defaultStudent.class,
-          yob: defaultStudent.yob,
-          gender: defaultStudent.gender,
-          phone: defaultStudent.phone,
-          address: defaultStudent.address,
-          role: 'USER',
-        },
-      });
-    } else {
-      user = await prisma.user.create({
-        data: {
-          fullname: defaultStudent.fullname,
-          email: defaultStudent.email,
-          password: hashedPassword,
-          class: defaultStudent.class,
-          yob: defaultStudent.yob,
-          gender: defaultStudent.gender,
-          phone: defaultStudent.phone,
-          address: defaultStudent.address,
-          role: 'USER',
-        },
-      });
-      console.log(`- Tạo thành công tài khoản học sinh mới (ID=${user.id})`);
-    }
 
     console.log(`   Họ tên: ${user.fullname}`);
     console.log(`   Email: ${user.email}`);
-    console.log(`   Mật khẩu: ${defaultStudent.password}`);
     console.log(`   Lớp: ${user.class}`);
     console.log(`   Vai trò: ${user.role}\n`);
 
     // 2. Đăng nhập qua API lấy Access Token
     console.log('2. Đăng nhập qua API backend...');
     const loginRes = await fetch(`${API_BASE}/auth/login`, {
+      redirect: 'error',
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -140,28 +103,42 @@ async function main() {
     // 3. Khởi tạo phiên làm bài test (POST /test-session)
     console.log('3. Khởi tạo phiên kiểm tra Holland (POST /test-session)...');
     const startRes = await fetch(`${API_BASE}/test-session`, {
+      redirect: 'error',
       method: 'POST',
       headers: authHeaders,
     });
 
     if (!startRes.ok) {
       const errText = await startRes.text();
-      throw new Error(`Tạo test session thất bại (${startRes.status}): ${errText}`);
+      throw new Error(
+        `Tạo test session thất bại (${startRes.status}): ${errText}`,
+      );
     }
 
     const startData = (await startRes.json()) as any;
     const attemptId = startData.data?.id;
     const totalQuestions = startData.data?.totalQuestions;
-    console.log(`✅ Đã tạo bài test: Attempt ID = ${attemptId}, Tổng số câu hỏi = ${totalQuestions}\n`);
+    console.log(
+      `✅ Đã tạo bài test: Attempt ID = ${attemptId}, Tổng số câu hỏi = ${totalQuestions}\n`,
+    );
 
-    // 4. Lấy toàn bộ câu hỏi (36 câu)
-    console.log('4. Tải danh sách 36 câu hỏi trắc nghiệm RIASEC...');
-    const questions = await prisma.question.findMany({
-      where: { retiredAt: null },
-      orderBy: { id: 'asc' },
-    });
-
-    console.log(`- Đã tải ${questions.length} câu hỏi từ cơ sở dữ liệu.`);
+    // 4. Fetch the attempt's pinned questions, not the mutable question bank.
+    const questionsRes = await fetch(
+      `${API_BASE}/test-session/${attemptId}/questions`,
+      {
+        redirect: 'error',
+        headers: authHeaders,
+      },
+    );
+    if (!questionsRes.ok) throw new Error('Unable to load fixture questions');
+    const questionsData = (await questionsRes.json()) as {
+      data?: { id: number; type: string }[];
+    };
+    const questions = questionsData.data;
+    if (!Array.isArray(questions) || questions.length !== totalQuestions) {
+      throw new Error('Fixture question set does not match attempt');
+    }
+    console.log(`- Đã tải ${questions.length} câu hỏi của lần làm bài.`);
 
     // 5. Chuẩn bị câu trả lời theo hồ sơ RIA, thang 5 mốc:
     // 0 Rất không thích, 1 Không thích, 2 Bình thường, 3 Thích, 4 Rất thích, null Không rõ.
@@ -177,12 +154,16 @@ async function main() {
     const seen: Record<string, number> = {};
     const answers = questions.map((q) => {
       const index = (seen[q.type] = (seen[q.type] ?? 0) + 1) - 1;
-      return { questionId: q.id, value: levels[q.type]?.[index] ?? 2 };
+      const value = levels[q.type]?.[index];
+      return { questionId: q.id, value: value === undefined ? 2 : value };
     });
 
     // 6. Nộp bài kiểm tra (POST /answer/submit)
-    console.log('\n6. Nộp bài làm trắc nghiệm qua API (POST /answer/submit)...');
+    console.log(
+      '\n6. Nộp bài làm trắc nghiệm qua API (POST /answer/submit)...',
+    );
     const submitRes = await fetch(`${API_BASE}/answer/submit`, {
+      redirect: 'error',
       method: 'POST',
       headers: authHeaders,
       body: JSON.stringify({
@@ -198,25 +179,38 @@ async function main() {
 
     const submitData = (await submitRes.json()) as any;
     console.log('✅ Nộp bài thành công! (điểm mỗi nhóm là %, thang 0–100)');
-    console.log('   Kết quả trả về từ API nộp bài:', JSON.stringify(submitData.data, null, 2));
+    console.log(
+      '   Kết quả trả về từ API nộp bài:',
+      JSON.stringify(submitData.data, null, 2),
+    );
 
     // 7. Lấy chi tiết xếp hạng kết quả (GET /result/:attemptId)
     console.log('\n7. Truy vấn xếp hạng điểm số (GET /result/:attemptId)...');
     const resultRes = await fetch(`${API_BASE}/result/${attemptId}`, {
+      redirect: 'error',
       method: 'GET',
       headers: authHeaders,
     });
 
     const resultData = (await resultRes.json()) as any;
-    console.log('   Xếp hạng điểm số:', JSON.stringify(resultData.data?.ranked, null, 2));
+    console.log(
+      '   Xếp hạng điểm số:',
+      JSON.stringify(resultData.data?.ranked, null, 2),
+    );
     console.log(`   Mã Top 3: ${resultData.data?.top_code}`);
 
     // 8. Lấy phân tích kết quả chuyên sâu & nghề nghiệp phù hợp (GET /result/analyze-result/:attemptId)
-    console.log('\n8. Truy vấn phân tích tính cách và nghề nghiệp (GET /result/analyze-result/:attemptId)...');
-    const analyzeRes = await fetch(`${API_BASE}/result/analyze-result/${attemptId}`, {
-      method: 'GET',
-      headers: authHeaders,
-    });
+    console.log(
+      '\n8. Truy vấn phân tích tính cách và nghề nghiệp (GET /result/analyze-result/:attemptId)...',
+    );
+    const analyzeRes = await fetch(
+      `${API_BASE}/result/analyze-result/${attemptId}`,
+      {
+        redirect: 'error',
+        method: 'GET',
+        headers: authHeaders,
+      },
+    );
 
     const analyzeData = (await analyzeRes.json()) as any;
     const analyzeResult = analyzeData.data?.analyzeResult;
@@ -224,14 +218,18 @@ async function main() {
     console.log('\n====================================================');
     console.log('🎉 KẾT QUẢ BÀI ĐÁNH GIÁ NGHỀ NGHIỆP HOLLAND HOÀN CHỈNH');
     console.log('====================================================');
-    console.log(`👤 Học sinh: ${defaultStudent.fullname} (Lớp ${defaultStudent.class})`);
+    console.log(
+      `👤 Học sinh: ${defaultStudent.fullname} (Lớp ${defaultStudent.class})`,
+    );
     console.log(`📧 Email: ${defaultStudent.email}`);
     console.log(`🆔 Lần thi (Attempt ID): ${attemptId}`);
     console.log(`🎯 Mã Holland Top 3: ${resultData.data?.top_code}`);
     console.log('\n📊 Điểm số chi tiết 6 nhóm RIASEC:');
     if (resultData.data?.ranked) {
       for (const item of resultData.data.ranked) {
-        console.log(`   - Hạng ${item.rank}: Nhóm [${item.type}] - Điểm: ${item.score}/18`);
+        console.log(
+          `   - Hạng ${item.rank}: Nhóm [${item.type}] - Điểm: ${item.score}/18`,
+        );
       }
     }
 
@@ -242,41 +240,57 @@ async function main() {
         if (group.description) console.log(`   Mô tả: ${group.description}`);
         if (group.personality) {
           console.log('   Đặc điểm tính cách:');
-          const traits = Array.isArray(group.personality) ? group.personality : JSON.parse(group.personality);
+          const traits = Array.isArray(group.personality)
+            ? group.personality
+            : JSON.parse(group.personality);
           traits.forEach((t: string) => console.log(`     • ${t}`));
         }
         if (group.strengths) {
           console.log('   Thế mạnh:');
-          const str = Array.isArray(group.strengths) ? group.strengths : JSON.parse(group.strengths);
+          const str = Array.isArray(group.strengths)
+            ? group.strengths
+            : JSON.parse(group.strengths);
           str.forEach((s: string) => console.log(`     • ${s}`));
         }
         if (group.careers) {
           console.log('   Nghề nghiệp phù hợp:');
-          const car = Array.isArray(group.careers) ? group.careers : JSON.parse(group.careers);
+          const car = Array.isArray(group.careers)
+            ? group.careers
+            : JSON.parse(group.careers);
           car.forEach((c: string) => console.log(`     👉 ${c}`));
         }
       }
     }
 
     // 9. Kiểm tra lịch sử làm bài (GET /test-session/history-by-user)
-    console.log('\n9. Kiểm tra lịch sử làm bài (GET /test-session/history-by-user)...');
-    const historyRes = await fetch(`${API_BASE}/test-session/history-by-user?limit=5`, {
-      method: 'GET',
-      headers: authHeaders,
-    });
+    console.log(
+      '\n9. Kiểm tra lịch sử làm bài (GET /test-session/history-by-user)...',
+    );
+    const historyRes = await fetch(
+      `${API_BASE}/test-session/history-by-user?limit=5`,
+      {
+        redirect: 'error',
+        method: 'GET',
+        headers: authHeaders,
+      },
+    );
     const historyData = (await historyRes.json()) as any;
-    console.log(`✅ Lịch sử trả về ${historyData.data?.formattedHistory?.length} lần làm bài.`);
+    console.log(
+      `✅ Lịch sử trả về ${historyData.data?.formattedHistory?.length} lần làm bài.`,
+    );
 
     console.log('\n====================================================');
     console.log('✨ HOÀN THÀNH TẤT CẢ CÁC BƯỚC!');
     console.log('====================================================\n');
-  } catch (error: any) {
-    console.error('❌ Lỗi khi thực thi:', error);
+  } catch {
+    console.error('Fixture failed; inspect test service logs.');
     process.exitCode = 1;
   } finally {
     await prisma.$disconnect();
   }
 }
 
-main();
-
+main().catch(() => {
+  console.error('Fixture aborted: check test-only environment settings.');
+  process.exitCode = 1;
+});

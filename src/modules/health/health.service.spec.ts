@@ -60,6 +60,35 @@ describe('readiness', () => {
       },
     });
   });
+  it('caches healthy schema checks for 60s but pings dependencies and resets on failure', async () => {
+    jest.useFakeTimers();
+    try {
+      const query = jest.fn(async (sql: TemplateStringsArray) =>
+        sql[0].includes('information_schema')
+          ? schemaColumns
+          : [{ '?column?': 1 }],
+      );
+      const ping = jest.fn(async () => 'PONG');
+      const service = new HealthService(
+        { $queryRaw: query } as any,
+        { ping } as any,
+      );
+      await service.readiness();
+      await jest.advanceTimersByTimeAsync(5000);
+      await service.readiness();
+      expect(query.mock.calls[1][0][0]).toContain('SELECT 1');
+      await jest.advanceTimersByTimeAsync(55000);
+      await service.readiness();
+      expect(query.mock.calls[2][0][0]).toContain('information_schema');
+      ping.mockRejectedValueOnce(new Error('redis down'));
+      await expect(service.readiness()).rejects.toMatchObject({ status: 503 });
+      await service.readiness();
+      expect(query.mock.calls[4][0][0]).toContain('information_schema');
+      expect(ping).toHaveBeenCalledTimes(5);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
   it('bounds an unresponsive dependency', async () => {
     jest.useFakeTimers();
     try {

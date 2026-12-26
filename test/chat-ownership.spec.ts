@@ -48,6 +48,7 @@ describe('chat ownership', () => {
         } as any,
         {} as any,
         {} as any,
+        { assertActive: jest.fn(async () => {}) } as any,
       );
       const socket: any = {
         handshake: { auth: { token: jwt.sign({ userId: 1 }) } },

@@ -9,6 +9,7 @@ import { AdminService } from '../src/modules/admin/admin.service';
 import { AdminRepository } from '../src/modules/admin/admin.repository';
 import { PrismaService } from '../src/core/database/prisma.service';
 import { RedisService } from '../src/core/redis/redis.service';
+import { AuthAccessService } from '../src/modules/auth/auth-access.service';
 import { JwtStrategy } from '../src/modules/auth/strategies/jwt.strategy';
 import { UsersRepository } from '../src/modules/users/users.repository';
 import { JwtAuthGuard } from '../src/core/guards/jwt-auth.guard';
@@ -77,6 +78,10 @@ describe('admin dashboard contract', () => {
         AdminService,
         AdminRepository,
         JwtStrategy,
+        {
+          provide: AuthAccessService,
+          useValue: { assertActive: jest.fn(async () => {}) },
+        },
         { provide: ConfigService, useValue: { get: () => 'admin-test' } },
         {
           provide: UsersRepository,

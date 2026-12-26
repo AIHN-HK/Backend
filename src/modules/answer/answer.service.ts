@@ -131,11 +131,10 @@ export class AnswerService {
       attemptId: dto.attemptId,
       userId,
       answers: dto.answers.map((answer) => ({
-        attemptId: dto.attemptId,
         questionId: answer.questionId,
         answerValue: answer.value,
       })),
-      resultData: { ...result, attempt: { connect: { id: dto.attemptId } } },
+      resultData: result,
       snapshot: {
         scale: 'likert5',
         maxScore: SCORE_SCALE,

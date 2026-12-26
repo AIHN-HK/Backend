@@ -1,5 +1,6 @@
 import {
   ForbiddenException,
+  ServiceUnavailableException,
   Injectable,
   UnauthorizedException,
 } from '@nestjs/common';
@@ -35,8 +36,8 @@ export class ChatService {
   openStudentSession(userId: number, socketId: string) {
     return this.repository.openStudentSession(userId, socketId);
   }
-  closeSession(sessionId: number) {
-    return this.repository.closeSession(sessionId);
+  closeSession(sessionId: number, socketId: string) {
+    return this.repository.closeSession(sessionId, socketId);
   }
   async stopGeneration(sessionId: number, turnId?: string) {
     this.aiService.stopGeneration(sessionId, turnId);
@@ -100,9 +101,15 @@ export class ChatService {
       path: '/messages',
       query: { limit: LEGACY_HISTORY_LIMIT },
     });
-    return (Array.isArray(rows) ? rows : [])
+    if (!Array.isArray(rows))
+      throw new ServiceUnavailableException({
+        code: 'AI_UNAVAILABLE',
+        message: 'AI returned invalid chat history.',
+      });
+    return rows
       .filter(
         (row) =>
+          row &&
           (row.role === 'student' || row.role === 'agent') &&
           typeof row.content === 'string' &&
           typeof row.created_at === 'string',

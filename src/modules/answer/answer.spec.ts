@@ -151,8 +151,8 @@ describe('atomic submission persistence', () => {
     attemptId: 1,
     userId: 9,
     completedAt: new Date(),
-    answers: [{ attemptId: 1, questionId: 1, answerValue: 1 }],
-    resultData: { attempt: { connect: { id: 1 } } },
+    answers: [{ questionId: 1, answerValue: 1 }],
+    resultData: { scoreR: 25 },
     snapshot: { result: {}, questions: [] },
   };
   it('allows only one completion when submissions overlap', async () => {
@@ -164,9 +164,13 @@ describe('atomic submission persistence', () => {
     expect(
       outcomes.filter((outcome) => outcome.status === 'fulfilled'),
     ).toHaveLength(1);
-    expect(fixture.state().answers).toHaveLength(1);
-    expect(fixture.state().results).toHaveLength(1);
-    expect(fixture.state().snapshots).toHaveLength(1);
+    expect(fixture.state().answers).toEqual([
+      { attemptId: 1, questionId: 1, answerValue: 1 },
+    ]);
+    expect(fixture.state().results).toEqual([{ attemptId: 1, scoreR: 25 }]);
+    expect(fixture.state().snapshots).toEqual([
+      { attemptId: 1, snapshot: input.snapshot },
+    ]);
   });
   it('refuses a second completed assessment for the same student', async () => {
     const fixture = database(false, 1);
@@ -176,6 +180,17 @@ describe('atomic submission persistence', () => {
       response: { code: 'ASSESSMENT_ALREADY_COMPLETED' },
     });
     expect(fixture.state().completed).toBe(false);
+  });
+  it('reports serialization failures as retryable conflicts, not completed attempts', async () => {
+    const repository = new AnswerRepository({
+      $transaction: jest.fn().mockRejectedValue({ code: 'P2034' }),
+    } as any);
+    await expect(
+      repository.submitAnswerTransaction(input),
+    ).rejects.toMatchObject({
+      status: 409,
+      response: { code: 'ATTEMPT_WRITE_CONFLICT' },
+    });
   });
   it('rolls back answers, result and completion if snapshot fails', async () => {
     const fixture = database(true);

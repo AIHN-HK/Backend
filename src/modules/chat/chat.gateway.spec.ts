@@ -1,4 +1,4 @@
-import { ConflictException } from '@nestjs/common';
+import { ConflictException, ServiceUnavailableException } from '@nestjs/common';
 import { ChatGateway } from './chat.gateway';
 
 describe('chat turn coordination at the gateway', () => {
@@ -33,6 +33,7 @@ describe('chat turn coordination at the gateway', () => {
     const chat: any = {
       assertSessionOwner: async () => ({}),
       stopGeneration: jest.fn(async () => {}),
+      closeSession: jest.fn(async () => {}),
       openStudentSession: jest.fn(async (userId: number) => ({
         id: 9,
         userId,
@@ -42,6 +43,7 @@ describe('chat turn coordination at the gateway', () => {
     const attempts: any = {
       latestCompleted: jest.fn(async () => ({ id: 5, finishAt: new Date() })),
     };
+    const access = { assertActive: jest.fn(async () => {}) };
     const gateway = new ChatGateway(
       chat,
       { findUser: async () => ({ id: 1 }) } as any,
@@ -49,6 +51,7 @@ describe('chat turn coordination at the gateway', () => {
       queue,
       turns,
       attempts,
+      access as any,
     );
     gateway.server = { to: () => ({ emit }) } as any;
     const socket: any = {
@@ -58,7 +61,7 @@ describe('chat turn coordination at the gateway', () => {
       join: jest.fn(),
       leave: jest.fn(),
     };
-    return { gateway, turns, queue, chat, attempts, socket, emit };
+    return { gateway, turns, queue, chat, attempts, socket, emit, access };
   }
   function connecting() {
     return {
@@ -70,6 +73,52 @@ describe('chat turn coordination at the gateway', () => {
       disconnect: jest.fn(),
     } as any;
   }
+  it('disconnects a revoked access token before opening a chat session', async () => {
+    const fixture = setup();
+    fixture.access.assertActive.mockRejectedValueOnce(new Error('revoked'));
+    const socket = connecting();
+    await fixture.gateway.handleConnection(socket);
+    expect(socket.emit).toHaveBeenCalledWith(
+      'error',
+      expect.objectContaining({ code: 'CHAT_AUTH_REQUIRED' }),
+    );
+    expect(socket.disconnect).toHaveBeenCalled();
+    expect(fixture.chat.openStudentSession).not.toHaveBeenCalled();
+  });
+  it('emits CHAT_UNAVAILABLE on Redis 503 or DB error without misclassifying as auth failure', async () => {
+    const redisFixture = setup();
+    redisFixture.access.assertActive.mockRejectedValueOnce(
+      new ServiceUnavailableException('Session verification unavailable'),
+    );
+    const s1 = connecting();
+    await redisFixture.gateway.handleConnection(s1);
+    expect(s1.emit).toHaveBeenCalledWith(
+      'error',
+      expect.objectContaining({ code: 'CHAT_UNAVAILABLE' }),
+    );
+    expect(s1.disconnect).toHaveBeenCalled();
+
+    const dbFixture = setup();
+    dbFixture.chat.openStudentSession.mockRejectedValueOnce({
+      name: 'PrismaClientUnknownRequestError',
+      code: '42P10',
+    });
+    const s2 = connecting();
+    await dbFixture.gateway.handleConnection(s2);
+    expect(s2.emit).toHaveBeenCalledWith(
+      'error',
+      expect.objectContaining({ code: 'CHAT_UNAVAILABLE' }),
+    );
+    expect(s2.disconnect).toHaveBeenCalled();
+  });
+  it('checks the disconnected socket id when closing a session', async () => {
+    const fixture = setup();
+    await fixture.gateway.handleDisconnect({
+      id: 'old-socket',
+      data: { sessionId: 9 },
+    } as any);
+    expect(fixture.chat.closeSession).toHaveBeenCalledWith(9, 'old-socket');
+  });
   it("reopens the student's single chat on every connection", async () => {
     const fixture = setup();
     const client = connecting();
@@ -106,6 +155,51 @@ describe('chat turn coordination at the gateway', () => {
       'error',
       expect.objectContaining({ code: 'CHAT_BUSY' }),
     );
+  });
+  it('acknowledges only the tab whose concurrent ask won the lease', async () => {
+    const fixture = setup();
+    const loser = {
+      ...fixture.socket,
+      data: { ...fixture.socket.data },
+      emit: jest.fn(),
+    };
+    fixture.turns.reserve
+      .mockResolvedValueOnce('a')
+      .mockRejectedValueOnce(new ConflictException());
+    await Promise.all([
+      fixture.gateway.handleAsk(
+        { sessionId: 9, content: 'winner' },
+        fixture.socket,
+      ),
+      fixture.gateway.handleAsk({ sessionId: 9, content: 'loser' }, loser),
+    ]);
+    expect(fixture.queue.add).toHaveBeenCalledTimes(1);
+    expect(fixture.socket.emit).toHaveBeenCalledWith(
+      'queue_joined',
+      expect.objectContaining({ sessionId: 9, turnId: 'a' }),
+    );
+    expect(loser.emit).not.toHaveBeenCalledWith(
+      'queue_joined',
+      expect.anything(),
+    );
+    expect(loser.emit).toHaveBeenCalledWith(
+      'error',
+      expect.objectContaining({ code: 'CHAT_BUSY' }),
+    );
+    expect(fixture.emit).not.toHaveBeenCalledWith(
+      'queue_joined',
+      expect.anything(),
+    );
+    fixture.gateway.handleChatEnd({
+      sessionId: 9,
+      turnId: 'a',
+      status: 'completed',
+    });
+    expect(fixture.emit).toHaveBeenCalledWith('answer_end', {
+      sessionId: 9,
+      turnId: 'a',
+      status: 'completed',
+    });
   });
   it.each([
     null,
@@ -219,7 +313,7 @@ describe('chat turn coordination at the gateway', () => {
     expect(fixture.turns.release).not.toHaveBeenCalled();
     expect(fixture.chat.stopGeneration).toHaveBeenCalledWith(9, 'a');
   });
-  it.each(['', ' ', 'x'.repeat(8001)])(
+  it.each(['', ' ', 'x'.repeat(5001)])(
     'rejects empty or oversized messages before reserving',
     async (content) => {
       const fixture = setup();

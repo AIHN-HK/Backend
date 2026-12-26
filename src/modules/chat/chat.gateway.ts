@@ -19,6 +19,7 @@ import {
 import { ChatTurnService } from './chat-turn.service';
 import { ChatRepository } from './chat.repository';
 import { AttemptRepository } from '../attempt';
+import { AuthAccessService } from '../auth/auth-access.service';
 import { JwtService } from '@nestjs/jwt';
 import { InjectQueue } from '@nestjs/bull';
 import { Queue } from 'bull';
@@ -66,21 +67,33 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
     @InjectQueue('ai-chat-queue') private aiChatQueue: Queue,
     private readonly turns: ChatTurnService,
     private readonly attempts: AttemptRepository,
+    private readonly access: AuthAccessService,
   ) {}
+  // Single BE worker only: Bull progress events and socket routing are process-local.
   private generatingMap = new Map<number, string>();
   async handleConnection(client: Socket) {
+    let stage: 'auth' | 'service' = 'auth';
     try {
       const token = client.handshake.auth.token;
 
       if (!token) {
         this.logger.warn(`Connection rejected: No token provided`);
+        client.emit('error', {
+          code: 'CHAT_AUTH_REQUIRED',
+          message: 'Authentication failed',
+        });
         client.disconnect();
         return;
       }
 
       const payload = this.jwtService.verify(token);
+      await this.access.assertActive(payload);
+      stage = 'service';
       const owner = await this.repository.findUser(payload.userId);
-      if (!owner) throw new Error('User not found');
+      if (!owner) {
+        stage = 'auth';
+        throw new Error('User not found');
+      }
       client.data.user = payload;
       const userId = payload.userId;
 
@@ -113,8 +126,32 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
         title: session.title,
       });
     } catch (error) {
-      this.logger.error('Chat connection rejected');
-      client.emit('error', { message: 'Authentication failed' });
+      const httpStatus =
+        error instanceof HttpException ? error.getStatus() : undefined;
+      const isAuthFailure =
+        httpStatus === HttpStatus.UNAUTHORIZED ||
+        httpStatus === HttpStatus.FORBIDDEN ||
+        (stage === 'auth' && !(error instanceof HttpException));
+      if (isAuthFailure) {
+        this.logger.warn('Chat connection rejected: authentication failed');
+        client.emit('error', {
+          code: 'CHAT_AUTH_REQUIRED',
+          message: 'Authentication failed',
+        });
+      } else {
+        const err = error as { name?: string; code?: string };
+        this.logger.error(
+          JSON.stringify({
+            event: 'chat.connect.unavailable',
+            error: err?.name || 'Error',
+            code: typeof err?.code === 'string' ? err.code : undefined,
+          }),
+        );
+        client.emit('error', {
+          code: 'CHAT_UNAVAILABLE',
+          message: 'Chat service temporarily unavailable',
+        });
+      }
       client.disconnect();
     }
   }
@@ -128,7 +165,7 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
     }
 
     try {
-      await this.chatService.closeSession(sessionId);
+      await this.chatService.closeSession(sessionId, client.id);
     } catch (error) {
       this.logger.warn(
         `Failed to close session ${sessionId} on disconnect: ${
@@ -142,6 +179,7 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
   private async authorizeSession(socket: Socket, sessionId: number) {
     try {
       const payload = this.jwtService.verify(socket.handshake.auth.token);
+      await this.access.assertActive(payload);
       if (payload.userId !== socket.data.user?.userId)
         throw new Error('Account changed');
       const user = await this.repository.findUser(payload.userId);
@@ -165,6 +203,7 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
       if (!isRecord(data) || typeof data.token !== 'string' || !data.token)
         throw new Error('Invalid token');
       const payload = this.jwtService.verify(data.token);
+      await this.access.assertActive(payload);
       if (payload.userId !== socket.data.user?.userId)
         throw new Error('Account changed');
       const user = await this.repository.findUser(payload.userId);
@@ -192,7 +231,7 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
     if (!isChatMessage(data)) {
       socket.emit('error', {
         code: 'INVALID_CHAT_MESSAGE',
-        message: 'Message must contain 1–8000 characters.',
+        message: 'Message must contain 1–5000 characters.',
       });
       return;
     }
@@ -228,7 +267,7 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
           removeOnFail: 100,
         },
       );
-      this.server.to(`session-${data.sessionId}`).emit('queue_joined', {
+      socket.emit('queue_joined', {
         sessionId: data.sessionId,
         turnId,
         message: 'Hệ thống đang xử lý yêu cầu, vui lòng chờ...',

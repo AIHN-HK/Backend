@@ -109,6 +109,13 @@ describe('chat turn relay (AI-Service stores the conversation)', () => {
       query: { limit: 200 },
     });
   });
+  it('rejects malformed legacy history rather than returning an empty list', async () => {
+    const fixture = setup();
+    fixture.journey.forStudent.mockResolvedValue({ invalid: true } as any);
+    await expect(fixture.service.getLegacyMessages(9, 1)).rejects.toMatchObject(
+      { status: 503 },
+    );
+  });
   it("refuses another student's chat before calling AI-Service", async () => {
     const fixture = setup();
     await expect(fixture.service.getLegacyMessages(9, 2)).rejects.toMatchObject(

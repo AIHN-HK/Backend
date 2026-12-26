@@ -44,7 +44,7 @@ describe('AI stream lifecycle', () => {
     const wire = JSON.parse(socket.send.mock.calls[0][0]);
     expect(wire).toEqual({
       sessionId: input.sessionId,
-      user_id: 7,
+      user_id: '7',
       message: input.message,
       profile_json: input.profile_json,
       test_json: input.test_json,
@@ -57,6 +57,28 @@ describe('AI stream lifecycle', () => {
     await expect(pending).resolves.toBe('completed');
     expect(input.onToken).toHaveBeenCalledTimes(1);
     expect(socket.close).toHaveBeenCalledTimes(1);
+  });
+
+  it('sends internal credentials and treats cancellation as safe', async () => {
+    const { service, sockets, input, factory } = setup({
+      INTERNAL_API_KEY: 'ai-key',
+    });
+    const onTool = jest.fn();
+    const pending = service.streamAsk({ ...input, onTool });
+    expect(factory).toHaveBeenCalledWith(
+      'ws://127.0.0.1:9000/ws/chat/1',
+      expect.objectContaining({ headers: { 'x-internal-key': 'ai-key' } }),
+    );
+    sockets[0].emit('open');
+    sockets[0].emit('message', Buffer.from('{"type":"queued"}'));
+    sockets[0].emit(
+      'message',
+      Buffer.from('{"type":"tool_start","input":"secret"}'),
+    );
+    sockets[0].emit('message', Buffer.from('{"type":"cancelled"}'));
+    await expect(pending).resolves.toBe('cancelled');
+    expect(onTool).not.toHaveBeenCalled();
+    expect(input.onToken).not.toHaveBeenCalled();
   });
 
   it('reports tool names and ignores malformed ones', async () => {

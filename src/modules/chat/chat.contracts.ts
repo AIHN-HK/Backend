@@ -79,7 +79,7 @@ export function isChatMessage(
     hasSessionId(value) &&
     typeof value.content === 'string' &&
     !!value.content.trim() &&
-    value.content.length <= 8000
+    Array.from(value.content).length <= 5000
   );
 }
 export function isChatJob(value: unknown): value is ChatJobData {

@@ -8,6 +8,7 @@ import { UsersController } from './users.controller';
 import { UsersService } from './users.service';
 import { UsersRepository } from './users.repository';
 import { JwtStrategy } from '../auth/strategies/jwt.strategy';
+import { AuthAccessService } from '../auth/auth-access.service';
 import { JwtAuthGuard } from '../../core/guards/jwt-auth.guard';
 import { ValidationPipe } from '../../core/pipes/validation.pipe';
 import { TransformInterceptor } from '../../core/interceptors/transform.interceptor';
@@ -40,6 +41,10 @@ describe('profile HTTP contract', () => {
       providers: [
         UsersService,
         JwtStrategy,
+        {
+          provide: AuthAccessService,
+          useValue: { assertActive: async () => undefined },
+        },
         {
           provide: ConfigService,
           useValue: { get: () => 'profile-test-only' },

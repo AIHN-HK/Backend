@@ -27,3 +27,29 @@ it('scopes result and snapshot reads to the owner and returns identical 404 erro
     ]);
   }
 });
+
+it.each([
+  ['topCode', 100],
+  ['hollandCase', 0],
+])('returns 404 when %s analysis rows are missing', async (table, scoreR) => {
+  const findMany = jest.fn(async () => []);
+  const repository = new ResultRepository({
+    result: {
+      findUnique: async () => ({
+        topCode: 'RIA',
+        scoreR,
+        scoreI: 0,
+        scoreA: 0,
+        scoreS: 0,
+        scoreE: 0,
+        scoreC: 0,
+        attempt: { finishAt: new Date() },
+      }),
+    },
+    [table]: { findMany },
+  } as never);
+  await expect(
+    new ResultService(repository, null).getAnalyzeResultsByAttemptId(9, 1),
+  ).rejects.toMatchObject({ status: 404 });
+  expect(findMany).toHaveBeenCalledTimes(1);
+});

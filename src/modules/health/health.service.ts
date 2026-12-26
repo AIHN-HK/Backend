@@ -7,6 +7,7 @@ type DatabaseColumn = { table_name: string; column_name: string };
 
 @Injectable()
 export class HealthService {
+  private schemaValidUntil = 0;
   constructor(
     private readonly prisma: PrismaService,
     private readonly redis: RedisService,
@@ -33,8 +34,13 @@ export class HealthService {
   }
 
   async readiness() {
+    const needsSchemaCheck = Date.now() >= this.schemaValidUntil;
     const [database, redis] = await Promise.all([
       this.bounded(async () => {
+        if (!needsSchemaCheck) {
+          await this.prisma.$queryRaw`SELECT 1`;
+          return;
+        }
         const columns = await this.prisma.$queryRaw<DatabaseColumn[]>`
           SELECT table_name, column_name
           FROM information_schema.columns
@@ -57,6 +63,8 @@ export class HealthService {
       }),
       this.bounded(() => this.redis.ping()),
     ]);
+    if (!database || !redis) this.schemaValidUntil = 0;
+    else if (needsSchemaCheck) this.schemaValidUntil = Date.now() + 60_000;
     const checks = { database, redis };
     if (!database || !redis)
       throw new ServiceUnavailableException({ code: 'NOT_READY', checks });

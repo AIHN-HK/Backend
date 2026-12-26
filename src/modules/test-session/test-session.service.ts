@@ -47,7 +47,7 @@ export class TestSessionService {
    * turn runs, 503 when down) nothing is deleted.
    */
   async resetMine(userId: number) {
-    if (this.journey.isConfigured()) await this.journey.deleteStudent(userId);
+    await this.journey.eraseIfConfigured(userId);
     return this.sessionRepository.removeAllForUser(userId);
   }
 

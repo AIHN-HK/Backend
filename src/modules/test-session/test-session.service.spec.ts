@@ -1,3 +1,5 @@
+import { ConfigService } from '@nestjs/config';
+import { JourneyClient } from '../journey';
 import { SessionRepository } from './test-session.repository';
 import { AttemptRepository } from '../attempt';
 import { TestSessionService } from './test-session.service';
@@ -124,16 +126,13 @@ describe('one assessment per student', () => {
 });
 
 describe('"Làm lại từ đầu"', () => {
-  function setup(aiError?: Error, configured = true) {
+  function setup(
+    config: Record<string, string> = { AI_HTTP_URL: 'https://ai.example.test' },
+  ) {
     const order: string[] = [];
-    const journey = {
-      isConfigured: () => configured,
-      deleteStudent: jest.fn(async () => {
-        order.push('ai');
-        if (aiError) throw aiError;
-        return {};
-      }),
-    };
+    const journey = new JourneyClient(
+      new ConfigService({ AI_HTTP_URL: '', AI_WS_URL: '', ...config }),
+    );
     const sessions = {
       removeAllForUser: jest.fn(async () => {
         order.push('db');
@@ -149,21 +148,48 @@ describe('"Làm lại từ đầu"', () => {
     );
     return { service, journey, sessions, order };
   }
+  const fetchMock = jest.fn();
+  beforeEach(() => {
+    fetchMock.mockReset();
+    jest.spyOn(global, 'fetch').mockImplementation(fetchMock);
+  });
+  afterEach(() => jest.restoreAllMocks());
   it('erases the AI journey first, then the assessment and chats', async () => {
-    const { service, order, journey } = setup();
+    const { service, order } = setup();
+    fetchMock.mockImplementation(async () => {
+      order.push('ai');
+      return new Response('{"deleted":true}', { status: 200 });
+    });
     await expect(service.resetMine(9)).resolves.toEqual({ attemptsRemoved: 1 });
-    expect(journey.deleteStudent).toHaveBeenCalledWith(9);
     expect(order).toEqual(['ai', 'db']);
   });
-  it('deletes nothing here when AI-Service refuses (chat turn running or down)', async () => {
-    const { service, sessions } = setup(new Error('423'));
-    await expect(service.resetMine(9)).rejects.toThrow('423');
+  it.each([423, 503])(
+    'deletes nothing here when AI-Service refuses (%i)',
+    async (status) => {
+      const { service, sessions } = setup();
+      fetchMock.mockResolvedValue(new Response('{}', { status }));
+      await expect(service.resetMine(9)).rejects.toMatchObject({ status });
+      expect(sessions.removeAllForUser).not.toHaveBeenCalled();
+    },
+  );
+  it('blocks local reset for an invalid AI erasure acknowledgement', async () => {
+    const { service, sessions } = setup();
+    fetchMock.mockResolvedValue(
+      new Response('{"deleted":false}', { status: 200 }),
+    );
+    await expect(service.resetMine(9)).rejects.toMatchObject({ status: 503 });
     expect(sessions.removeAllForUser).not.toHaveBeenCalled();
   });
+  it('blocks local reset when AI has WS but no HTTP endpoint', async () => {
+    const { service, sessions } = setup({ AI_WS_URL: 'wss://ai.example.test' });
+    await expect(service.resetMine(9)).rejects.toMatchObject({ status: 503 });
+    expect(sessions.removeAllForUser).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
   it('still resets local data when AI-Service is not configured (dev)', async () => {
-    const { service, journey, order } = setup(undefined, false);
+    const { service, order } = setup({});
     await service.resetMine(9);
-    expect(journey.deleteStudent).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
     expect(order).toEqual(['db']);
   });
 });

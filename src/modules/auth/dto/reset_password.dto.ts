@@ -1,8 +1,8 @@
+import { MaxUtf8Bytes } from './max-utf8-bytes';
 import { Transform } from 'class-transformer';
 import {
   Matches,
   MinLength as PasswordMinLength,
-  MaxLength,
   IsEmail as Email,
 } from 'class-validator';
 import { IsNotEmpty, IsString } from 'class-validator';
@@ -22,6 +22,6 @@ export class ResetPasswordDto {
   @IsString()
   @IsNotEmpty()
   @PasswordMinLength(8)
-  @MaxLength(72)
+  @MaxUtf8Bytes(72)
   newPassword: string;
 }

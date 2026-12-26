@@ -3,6 +3,7 @@ import { JwtModule } from '@nestjs/jwt';
 import { PassportModule } from '@nestjs/passport';
 import { ConfigService } from '@nestjs/config';
 import { AuthController } from './auth.controller';
+import { AuthAccessService } from './auth-access.service';
 import { AuthService } from './auth.service';
 import { AuthRepository } from './auth.repository';
 import { JwtStrategy } from './strategies/jwt.strategy';
@@ -35,6 +36,7 @@ import { RegisterLockService } from './register-lock.service';
   controllers: [AuthController],
   providers: [
     AuthService,
+    AuthAccessService,
     AuthRepository,
     JwtStrategy,
     HashingService,
@@ -45,6 +47,6 @@ import { RegisterLockService } from './register-lock.service';
     LoginConcurrencyGuard,
     RegisterLockService,
   ],
-  exports: [AuthService, JwtModule],
+  exports: [AuthService, AuthAccessService, JwtModule],
 })
 export class AuthModule {}

@@ -54,6 +54,7 @@ export class AuthRepository {
     email: string,
     code: string,
     password: string,
+    revokeAccess?: () => Promise<unknown>,
   ) {
     const otpId = await checkOtpProof(
       this.prisma,
@@ -65,6 +66,7 @@ export class AuthRepository {
       await this.consumeOtp(tx, email, code, OtpType.FORGOT_PASSWORD, otpId);
       await tx.user.update({ where: { id }, data: { password } });
       await tx.refreshToken.deleteMany({ where: { userId: id } });
+      await revokeAccess?.();
       return { id, email };
     });
   }
@@ -73,6 +75,7 @@ export class AuthRepository {
     id: number,
     password: string,
     nextRefresh?: { token: string; expiresAt: Date },
+    revokeAccess?: () => Promise<unknown>,
   ) {
     return this.prisma.$transaction(async (tx) => {
       await tx.user.update({ where: { id }, data: { password } });
@@ -86,6 +89,7 @@ export class AuthRepository {
           },
         });
       }
+      await revokeAccess?.();
       return { id };
     });
   }
@@ -128,9 +132,10 @@ export class AuthRepository {
     });
   }
 
-  async deleteRefreshToken(id: number) {
-    return this.prisma.refreshToken.deleteMany({
-      where: { userId: id },
+  async deleteRefreshToken(id: number, revokeAccess: () => Promise<unknown>) {
+    return this.prisma.$transaction(async (tx) => {
+      await tx.refreshToken.deleteMany({ where: { userId: id } });
+      await revokeAccess();
     });
   }
 

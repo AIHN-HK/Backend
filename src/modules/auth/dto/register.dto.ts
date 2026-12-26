@@ -1,5 +1,6 @@
+import { MaxUtf8Bytes } from './max-utf8-bytes';
 import { Transform } from 'class-transformer';
-import { Matches, MaxLength } from 'class-validator';
+import { Matches } from 'class-validator';
 import {
   IsEmail,
   IsString,
@@ -18,7 +19,7 @@ export class RegisterDto {
   @IsNotEmpty()
   @IsString()
   @MinLength(8)
-  @MaxLength(72)
+  @MaxUtf8Bytes(72)
   password: string;
   @IsNotEmpty()
   @IsString()

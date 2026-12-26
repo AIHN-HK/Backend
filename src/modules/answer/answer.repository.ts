@@ -10,8 +10,8 @@ export class AnswerRepository {
   async submitAnswerTransaction(data: {
     attemptId: number;
     userId: number;
-    answers: Prisma.AnswerCreateManyInput[];
-    resultData: Prisma.ResultCreateInput;
+    answers: Omit<Prisma.AnswerCreateManyInput, 'attemptId'>[];
+    resultData: Omit<Prisma.ResultUncheckedCreateInput, 'attemptId'>;
     completedAt: Date;
     snapshot: Prisma.InputJsonValue;
   }) {
@@ -39,11 +39,14 @@ export class AnswerRepository {
             });
           }
           await tx.answer.createMany({
-            data: data.answers,
+            data: data.answers.map((answer) => ({
+              ...answer,
+              attemptId: data.attemptId,
+            })),
           });
 
           await tx.result.create({
-            data: data.resultData,
+            data: { ...data.resultData, attemptId: data.attemptId },
           });
 
           await tx.snapShot.create({
@@ -54,7 +57,11 @@ export class AnswerRepository {
       );
     } catch (error) {
       if ((error as { code?: string })?.code === 'P2034')
-        throw new ConflictException(ASSESSMENT_ALREADY_COMPLETED);
+        throw new ConflictException({
+          code: 'ATTEMPT_WRITE_CONFLICT',
+          message:
+            'Concurrent write conflict. Retry the assessment submission.',
+        });
       throw error;
     }
   }

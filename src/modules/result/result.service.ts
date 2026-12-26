@@ -24,8 +24,8 @@ export class ResultService {
       topCode,
       scores,
     );
-    if (!analyzeResult) {
-      throw new Error(`Analyze results not found for the top code`);
+    if (!analyzeResult?.length) {
+      throw new NotFoundException('Analyze results not found for the top code');
     }
     if (!result.attempt.finishAt) throw new Error('Attempt unfinished');
     return {

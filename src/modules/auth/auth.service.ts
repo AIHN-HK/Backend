@@ -3,10 +3,12 @@ import {
   UnauthorizedException,
   ConflictException,
   BadRequestException,
+  NotFoundException,
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
 
+import { AuthAccessService } from './auth-access.service';
 import { AuthRepository } from './auth.repository';
 import { UsersRepository } from '../users';
 import { RegisterDto } from './dto/register.dto';
@@ -33,6 +35,7 @@ export class AuthService {
     private readonly otpService: OtpService,
     private readonly mailService: MailService,
     private readonly redisService: RedisService,
+    private readonly access: AuthAccessService,
     // private readonly registerLockService: RegisterLockService,
   ) {}
   async sendRegisterOtp(email: string) {
@@ -45,6 +48,17 @@ export class AuthService {
   }
   async sendForgotPasswordOtp(email: string) {
     const existingUser = await this.usersRepository.findByEmail(email);
+    if (
+      !existingUser &&
+      this.configService.get<string>('NODE_ENV') === 'development' &&
+      this.configService.get<boolean>('RECOVERY_REVEAL_MISSING_ACCOUNT') ===
+        true
+    ) {
+      throw new NotFoundException({
+        code: 'RECOVERY_ACCOUNT_NOT_FOUND',
+        message: 'Email này chưa có tài khoản. Kiểm tra email hoặc đăng ký.',
+      });
+    }
     await this.otpService.sendOtpCode(
       { email, type: OtpType.FORGOT_PASSWORD },
       existingUser ? (otp) => this.mailService.sendOtp(email, otp) : undefined,
@@ -74,6 +88,7 @@ export class AuthService {
       data.email,
       data.otp,
       hashedPassword,
+      () => this.access.revoke(user.id),
     );
     await this.invalidateContext(user.id);
     return { reset: true };
@@ -103,25 +118,32 @@ export class AuthService {
     }
 
     const hashedPassword = await this.hashService.hash(data.newPassword);
-    const tokens = await this.generateTokens(
-      user.id,
-      user.email,
-      user.role,
-      false,
-    );
+    const payload = { userId: user.id, email: user.email, role: user.role };
+    const refreshToken = await this.tokenService.signRefreshToken(payload);
     const expiresAt = this.calculateExpirationDate(
       this.configService.get<string>('JWT_REFRESH_EXPIRATION'),
     );
 
-    await this.authRepository.changePassword(user.id, hashedPassword, {
-      token: tokens.refreshToken,
-      expiresAt,
-    });
+    let cutoff = 0;
+    await this.authRepository.changePassword(
+      user.id,
+      hashedPassword,
+      { token: refreshToken, expiresAt },
+      async () => {
+        cutoff = await this.access.revoke(user.id);
+      },
+    );
+    const accessPayload = {
+      ...payload,
+      sessionStartedAtMs: Math.max(Date.now(), cutoff + 1),
+    };
+    const accessToken = await this.tokenService.signAccessToken(accessPayload);
     await this.invalidateContext(user.id);
 
     return {
       changed: true,
-      ...tokens,
+      accessToken,
+      refreshToken,
     };
   }
 
@@ -149,6 +171,8 @@ export class AuthService {
   }
 
   async login(loginDto: LoginDto) {
+    const refund = await this.access.reserveLogin(loginDto.email);
+    const startedAt = Date.now();
     const user = await this.usersRepository.findByEmail(loginDto.email);
 
     if (!user) {
@@ -164,7 +188,13 @@ export class AuthService {
       throw new UnauthorizedException('Sai tên đăng nhập hoặc mật khẩu');
     }
 
-    const tokens = await this.generateTokens(user.id, user.email, user.role);
+    await refund();
+    const tokens = await this.generateTokens(
+      user.id,
+      user.email,
+      user.role,
+      startedAt,
+    );
     return {
       user: {
         id: user.id,
@@ -177,6 +207,7 @@ export class AuthService {
   }
 
   async refreshTokens(refreshToken: string, userId: number) {
+    const startedAt = Date.now();
     const storedToken = await this.authRepository.findRefreshToken(
       refreshToken,
       userId,
@@ -193,6 +224,7 @@ export class AuthService {
       user.id,
       user.email,
       user.role,
+      startedAt,
       false,
     );
     await this.authRepository.rotateRefreshToken(user.id, refreshToken, {
@@ -206,7 +238,9 @@ export class AuthService {
   }
 
   async logout(id: number) {
-    await this.authRepository.deleteRefreshToken(id);
+    await this.authRepository.deleteRefreshToken(id, () =>
+      this.access.revoke(id),
+    );
     await this.invalidateContext(id);
   }
 
@@ -220,12 +254,14 @@ export class AuthService {
     userId: number,
     email: string,
     role: string,
+    sessionStartedAtMs: number,
     persist = true,
   ) {
-    const payload = { userId: userId, email, role: role };
+    const payload = { userId, email, role };
+    const accessPayload = { ...payload, sessionStartedAtMs };
 
     const [accessToken, refreshToken] = await Promise.all([
-      this.tokenService.signAccessToken(payload),
+      this.tokenService.signAccessToken(accessPayload),
       this.tokenService.signRefreshToken(payload),
     ]);
 

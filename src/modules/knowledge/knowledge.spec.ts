@@ -28,7 +28,7 @@ describe('admin knowledge routes against a local ETL stand-in', () => {
     headers?: Record<string, string>;
   };
   const settings: Record<string, string | undefined> = {
-    INTERNAL_API_KEY: 'secret-key',
+    ETL_INTERNAL_API_KEY: 'secret-key',
   };
   const read = async (message: IncomingMessage) => {
     const parts: Buffer[] = [];

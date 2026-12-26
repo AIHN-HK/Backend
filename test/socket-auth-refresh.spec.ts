@@ -13,6 +13,7 @@ describe('socket access-token renewal', () => {
       {} as any,
       {} as any,
       {} as any,
+      { assertActive: jest.fn(async () => {}) } as any,
     );
     const socket: any = {
       handshake: { auth: { token: old } },

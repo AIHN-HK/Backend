@@ -17,6 +17,7 @@ import {
 } from './avatar.service';
 import { UsersRepository } from './users.repository';
 import { JwtStrategy } from '../auth/strategies/jwt.strategy';
+import { AuthAccessService } from '../auth/auth-access.service';
 import { JwtAuthGuard } from '../../core/guards/jwt-auth.guard';
 import { TransformInterceptor } from '../../core/interceptors/transform.interceptor';
 
@@ -40,6 +41,10 @@ describe('owned avatar HTTP and storage', () => {
       providers: [
         AvatarService,
         JwtStrategy,
+        {
+          provide: AuthAccessService,
+          useValue: { assertActive: async () => undefined },
+        },
         { provide: AVATAR_DIRECTORY, useValue: directory },
         { provide: ConfigService, useValue: { get: () => 'avatar-test-only' } },
         {

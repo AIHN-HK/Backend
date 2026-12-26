@@ -1,5 +1,7 @@
 import {
   Injectable,
+  Logger,
+  ServiceUnavailableException,
   NotFoundException,
   Optional,
   UnauthorizedException,
@@ -14,6 +16,7 @@ import { JourneyClient } from '../journey';
 
 @Injectable()
 export class UsersService {
+  private readonly logger = new Logger(UsersService.name);
   constructor(
     private readonly usersRepository: UsersRepository,
     @Optional() private readonly redisService?: RedisService,
@@ -67,20 +70,32 @@ export class UsersService {
       throw new UnauthorizedException('Mật khẩu xác nhận không đúng.');
     }
     // Journey and chat history live at AI-Service: erase them first, or keep the account.
-    if (this.journey?.isConfigured()) await this.journey.deleteStudent(userId);
+    if (!this.journey)
+      throw new ServiceUnavailableException('AI account deletion unavailable');
+    await this.journey.eraseIfConfigured(userId);
     const deleted = await this.usersRepository.deleteAccountData(userId);
     if (!deleted) throw new NotFoundException('User not found');
     if (this.redisService) {
-      await this.redisService
-        .del(`user-context-${userId}`)
-        .catch(() => undefined);
-      await this.redisService.del(`user:${userId}`).catch(() => undefined);
-      await this.redisService
-        .del(`chat:daily-quota:${userId}`)
-        .catch(() => undefined);
+      for (const key of [
+        `user-context-${userId}`,
+        `user:${userId}`,
+        `chat:daily-quota:${userId}`,
+      ]) {
+        await this.redisService
+          .del(key)
+          .catch(() =>
+            this.logger.error(`Account deletion cleanup failed: Redis ${key}`),
+          );
+      }
     }
     if (this.avatarService) {
-      await this.avatarService.remove(userId).catch(() => undefined);
+      await this.avatarService
+        .remove(userId)
+        .catch(() =>
+          this.logger.error(
+            `Account deletion cleanup failed: avatar for user ${userId}`,
+          ),
+        );
     }
     return { deleted: true };
   }

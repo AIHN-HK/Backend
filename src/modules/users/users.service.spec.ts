@@ -1,5 +1,7 @@
 import { NotFoundException, UnauthorizedException } from '@nestjs/common';
 import * as bcrypt from 'bcrypt';
+import { ConfigService } from '@nestjs/config';
+import { JourneyClient } from '../journey';
 import { UsersService } from './users.service';
 import { UsersRepository } from './users.repository';
 
@@ -92,6 +94,7 @@ describe('personal profiles', () => {
       repository,
       undefined,
       avatarService,
+      new JourneyClient(new ConfigService({ AI_HTTP_URL: '', AI_WS_URL: '' })),
     );
     await expect(deleteService.deleteAccount(3, 'WrongPass')).rejects.toThrow(
       UnauthorizedException,
@@ -117,8 +120,7 @@ describe('personal profiles', () => {
       },
     } as unknown as UsersRepository;
     const journey = {
-      isConfigured: () => true,
-      deleteStudent: async (id: number) => {
+      eraseIfConfigured: async (id: number) => {
         order.push(`ai:${id}`);
         if (aiDown) throw new Error('AI_UNAVAILABLE');
       },
@@ -136,5 +138,60 @@ describe('personal profiles', () => {
     aiDown = false;
     await deleteService.deleteAccount(4, 'CorrectPass123!');
     expect(order).toEqual(['ai:4', 'ai:4', 'db']);
+  });
+  it('blocks local deletion when AI is configured without an HTTP erasure path', async () => {
+    const password = 'CorrectPass123!';
+    const repository = {
+      findById: jest
+        .fn()
+        .mockResolvedValue({ password: await bcrypt.hash(password, 4) }),
+      deleteAccountData: jest.fn(),
+    };
+    const journey = new JourneyClient(
+      new ConfigService({
+        AI_HTTP_URL: '',
+        AI_WS_URL: 'wss://ai.example.test',
+      }),
+    );
+    const service = new (UsersService as any)(
+      repository,
+      undefined,
+      undefined,
+      journey,
+    );
+    await expect(service.deleteAccount(1, password)).rejects.toMatchObject({
+      status: 503,
+    });
+    expect(repository.deleteAccountData).not.toHaveBeenCalled();
+  });
+
+  it('requires AI to acknowledge JSON erasure before deleting from the DB', async () => {
+    const password = 'CorrectPass123!';
+    const repository = {
+      findById: jest
+        .fn()
+        .mockResolvedValue({ password: await bcrypt.hash(password, 4) }),
+      deleteAccountData: jest.fn(),
+    };
+    const journey = new JourneyClient(
+      new ConfigService({ AI_HTTP_URL: 'https://ai.example.test' }),
+    );
+    const service = new (UsersService as any)(
+      repository,
+      undefined,
+      undefined,
+      journey,
+    );
+    const fetchMock = jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValue(new Response('{"deleted":false}', { status: 200 }));
+    try {
+      await expect(service.deleteAccount(1, password)).rejects.toMatchObject({
+        status: 503,
+      });
+      expect(repository.deleteAccountData).not.toHaveBeenCalled();
+    } finally {
+      fetchMock.mockRestore();
+    }
   });
 });
